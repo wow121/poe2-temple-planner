@@ -100,7 +100,7 @@ summary{min-height:44px;line-height:44px;cursor:pointer}
 <section id="out" aria-live="polite"></section>
 <section class="plan"><h2>手上的卡：拖进框里，或点一下</h2><div class="chips icons" id="hand"></div><div class="chips tiles" id="cardroads"></div><div class="chips icons" id="cards"></div></section>
 <section class="bag"><h2>手上的纹章：点一下加进来，最多 6 个</h2><div class="chips icons" id="bag"></div><div class="chips icons" id="meds"></div>
-<div class="chips icons" id="medrooms" style="margin-top:6px" hidden></div><p class="dim" style="margin-top:8px">会留到下一轮。算摆法时只在划算时才建议用，用掉的自动扣。刷神庙掉了新的，回来加上。</p></section>
+<div class="chips icons" id="medrooms" style="margin-top:6px" hidden></div><p class="dim" style="margin-top:8px">满 6 个就捡不起新掉的，所以算摆法时能用的都会用掉，并自动扣掉。刷神庙掉了新的，回来加上。</p></section>
 <section class="plan"><h2>这座神庙的目标</h2><div class="chips" id="goals"></div></section>
 <section class="plan"><h2>现有房间：拖到棋盘上，或选中后点格子</h2><div class="chips tiles" id="roads"></div><div class="chips icons" id="brush"></div></section>
 <details><summary>存档码（换设备或分享给别人）</summary>
@@ -132,7 +132,7 @@ for(const c in SHAPE){T[c]=[c,'','通路','#dcbb8a',1];ID[c]=32+SHAPE[c];NAMES[I
 const REWARD=['access','extraction','currency','lineage','unique','tablet','rune','restricted'];
 // 纹章：能攒着跨轮用，最多 6 个。add 后面跟指定的房间，如 add:golem
 const MED={up:['升级','奎波拉特尔的纹章','U','一间房升 1 级，同一间不叠加'],lock:['防塌','华塔洛蒂的纹章','L','挡住一间房的下一次瓦解'],add:['放房间','武罗摩提的纹章','+','放一间指定的房间'],reroll:['换卡','普华特的纹章','R','重掷这轮的房间卡'],
-swap:['换奖励','海幽夏的纹章','S','重掷一间秘藏奖励房'],extra:['多一间','埃斯塔祖提的纹章','E','杀建筑师后多放一间奖励房'],mod:['加词缀','赞提佩的纹章','M','神庙多一条引路石词缀，和摆法无关，清得动就用']};
+swap:['换奖励','海幽夏的纹章','S','重掷一间秘藏奖励房'],extra:['多一间','埃斯塔祖提的纹章','E','杀建筑师后多放一间奖励房'],mod:['加词缀','赞提佩的纹章','M','神庙多一条引路石词缀，和摆法无关']};
 const med=c=>MED[c?.split(':')[0]],medRoom=c=>c.split(':')[1];
 const road=c=>c==='path'||c in SHAPE;
 const lines=(m,w=11)=>`<svg viewBox="0 0 40 40" aria-hidden="true"><path d="${[[1,'M20 20V0'],[2,'M20 20H40'],[4,'M20 20V40'],[8,'M20 20H0']].filter(x=>m&x[0]).map(x=>x[1]).join('')}" stroke="#7a4f1c" stroke-width="${w}" fill="none"/><circle cx="20" cy="20" r="${w/2}" fill="#7a4f1c"/></svg>`;
@@ -144,13 +144,13 @@ const card=(c,name)=>ico(c)+(c in SHAPE?'':`<small>${name||(med(c)?medRoom(c)?T[
 const GOALS={money:'赚通货',atziri:'冲阿兹里',loot:'刷怪爆装',xp:'练级'};
 // Rust 求解器（src/wasm.rs）的接口，编号按 T 的顺序从 1 开始，0 是空格，通路是 32+出口
 let wasm;
-const input=(B,F,goal='money',ups=0,hand=[],stored=[])=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).set([...B.map(k=>ID[k]),...F,Object.keys(GOALS).indexOf(goal),ups,hand.length,...hand.map(k=>ID[k]),stored.length,...stored.map(k=>ID[k])]);
+const input=(B,F,goal='money',ups=0,hand=[])=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).set([...B.map(k=>ID[k]),...F,Object.keys(GOALS).indexOf(goal),ups,hand.length,...hand.map(k=>ID[k])]);
 const output=()=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).slice();
 function analyse(B,F){input(B,F);wasm.analyse_board();const o=output();return{K:[...o.slice(0,N)].map(x=>NAMES[x]),t:[...o.slice(N,2*N)],R:[...o.slice(2*N,3*N)],D:[...o.slice(3*N,4*N)]}}
 function spots(B,F,k){input(B,F,'money',0,[k]);wasm.spots_board();return[...output().slice(0,N)]}
 function route(B,F){input(B,F);wasm.route_board();const o=output(),n=o[0]+o[1]*256;return{walk:[...o.slice(2,2+n)],stops:[...o.slice(3+n,3+n+o[2+n])]}}
-function solve(B,F,hand,goal,ups,stored){
-  input(B,F,goal,ups,hand,stored);wasm.solve_board();
+function solve(B,F,hand,goal,ups){
+  input(B,F,goal,ups,hand);wasm.solve_board();
   const o=output();let p=0;const take=n=>[...o.slice(p,p+=n)],pairs=()=>{const n=o[p++];return Array.from({length:n},()=>take(2))};
   return Array.from({length:o[p++]},()=>({B:take(N).map(x=>NAMES[x]),F:take(N),left:take(o[p++]).map(x=>NAMES[x]),
     steps:pairs().map(([c,i])=>c===255?{up:1,i}:{c:NAMES[c],i}),locks:take(o[p++]),wish:pairs().map(([c,i])=>({c:NAMES[c],i}))}))}
@@ -336,11 +336,11 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('code').va
 function advise(P){
   const have=k=>st.med.filter(c=>c===k).length,hand=st.hand.slice(),add=new Set,A=analyse(P.B,P.F);
   P.steps.forEach((s,n)=>{if(s.up)return;const i=hand.indexOf(s.c);if(i>=0)hand.splice(i,1);else add.add(n)});
-  const poor=['tablet','rune','unique'].flatMap(k=>P.B.map((x,i)=>x===k&&A.R[i]?i:-1).filter(i=>i>=0));
+  const poor=['tablet','rune','unique'].flatMap(k=>P.B.map((x,i)=>x===k?i:-1).filter(i=>i>=0)).sort((a,b)=>A.R[b]-A.R[a]);
   return{add,left:hand,lock:P.locks.slice(0,have('lock')),swap:poor.slice(0,have('swap')),extra:have('extra')&&P.B.some((k,i)=>k==='architect'&&A.R[i]),
-    reroll:have('reroll')&&st.hand.length>2&&hand.length*2>=st.hand.length}}
+    reroll:have('reroll')&&st.hand.length>2&&hand.length>1,mod:have('mod')}}
 function spend(P){ // 照着放好后，从包里扣掉用过的
-  const a=advise(P),used=[...P.steps.flatMap((s,n)=>s.up?['up']:a.add.has(n)?['add:'+s.c]:[]),...a.lock.map(()=>'lock'),...a.swap.map(()=>'swap'),...(a.extra?['extra']:[])],left=st.med.slice();
+  const a=advise(P),used=[...P.steps.flatMap((s,n)=>s.up?['up']:a.add.has(n)?['add:'+s.c]:[]),...a.lock.map(()=>'lock'),...a.swap.map(()=>'swap'),...(a.extra?['extra']:[]),...Array(a.mod).fill('mod')],left=st.med.slice();
   for(const c of used){const i=left.indexOf(c);if(i>=0)left.splice(i,1)}
   return{left,locks:a.lock,extra:a.extra}}
 function explain(P){ // 逐步重放，说清每一步带来什么
@@ -358,12 +358,12 @@ function explain(P){ // 逐步重放，说清每一步带来什么
 function show(){
   const P=plans[pi],w=P.wish,a=advise(P);
   render();
-  const K=analyse(P.B,P.F).K,use=[...a.lock.map(i=>[i,'lock',`给${T[K[i]][2]}，塌掉损失最大`]),...a.swap.map(i=>[i,'swap',`重掷${T[K[i]][2]}，这趟进得去，换间更值钱的`]),...(a.extra?[[P.B.indexOf('architect'),'extra','这趟能打建筑师，奖励房多放一间']]:[])];
+  const{K,R}=analyse(P.B,P.F),use=[...a.lock.map(i=>[i,'lock',`给${T[K[i]][2]}，塌掉损失最大`]),...a.swap.map(i=>[i,'swap',`重掷${T[K[i]][2]}，换间更值钱的${R[i]?'':'。下一轮选卡时把那格改成新房间'}`]),...(a.extra?[[P.B.indexOf('architect'),'extra','这趟能打建筑师，奖励房多放一间']]:[]),...Array(a.mod).fill([-1,'mod','神庙多一条引路石词缀，怪更强。打得吃力就别用，之后再把它加回来'])];
   $('out').innerHTML=`<h2>${P.steps.length?'按这个顺序放':'这些卡现在都放不下，或放了反而更差'}</h2>`+
   (plans.length>1?`<div class="chips" id="tabs">${plans.map((_,i)=>`<button data-p="${i}" aria-pressed="${i===pi}">${i?'备选 '+i:'推荐'}</button>`).join('')}</div>`:'')+
   (a.reroll?`<p>${label('reroll')}这手牌有 ${a.left.length} 张用不上，建议先重掷。<button class="act" id="reroll">重掷了，重新选卡</button></p>`:'')+
   `<ol id="steps">${explain(P)}</ol>`+
-  (use.length?`<h2>开神庙前用纹章</h2><ol>${use.map(([i,m,why])=>`<li data-c="${i}"><b>✓</b><div><strong>${label(m)}</strong><span>${why}</span></div></li>`).join('')}</ol>`:'')+
+  (use.length?`<h2>开神庙前用纹章</h2><ol>${use.map(([i,m,why])=>`<li${i<0?'':` data-c="${i}"`}><b>✓</b><div><strong>${label(m)}</strong><span>${why}</span></div></li>`).join('')}</ol>`:'')+
   notes(P.B,analyse(P.B,P.F))+
   (a.left.length?`<p class="mix"><b>不放：</b>${a.left.map(label).join('')}。放不下，或会拖累现有房间。</p>`:'')+
   (w.length?`<p><b>下轮想要：</b>${w.map(x=>`<u data-c="${x.i}">${label(x.c)}</u>`).join('')} <span class="dim">（指上去看位置）</span></p>`:'');
@@ -379,7 +379,7 @@ $('main').onclick=()=>{
     Object.assign(st,{B:P.B.slice(),F:P.F.slice(),hand:[],med:left,phase:'run',old:{B:P.B.slice(),F:P.F.slice(),locks,extra}});
     st.B.forEach((k,i)=>{if(REWARD.includes(k)&&R[i])collapse(i)})});
   busy=true;render();
-  setTimeout(()=>{try{plans=solve(st.B,st.F,st.hand,st.goal,st.med.filter(c=>c==='up').length,st.med.map(medRoom).filter(Boolean));pi=0;sel=-1}finally{busy=false}show()},30)};
+  setTimeout(()=>{try{plans=solve(st.B,st.F,[...st.hand,...st.med.map(medRoom).filter(Boolean)],st.goal,st.med.filter(c=>c==='up').length);pi=0;sel=-1}finally{busy=false}show()},30)};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(valid(s)){const{ups=0,...o}=s;st={...fresh(),...o,med:s.med||Array(ups).fill('up')};demo=false}
   else{const v=JSON.parse(localStorage.getItem('temple-v1')); // 旧版存档：女王占过一格，通路没有形状
     if(v&&arr(v.B)){const o={...fresh(),B:v.B.map(x=>x==='atziri'?'':x),F:v.F,goal:v.goal,hand:v.hand.filter(c=>c!=='path')};if(valid(o)){st=o;demo=false}}}}catch{}

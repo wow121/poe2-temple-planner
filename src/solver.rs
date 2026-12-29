@@ -115,10 +115,6 @@ const KEEP_ROUTE_WEIGHT: f64 = 0.15;
 /// 烧掉谒见厅相当于多修几格路。
 const WASTED_KEY: f64 = 6.0;
 const PLACED_BONUS: f64 = 0.3;
-/// 纹章能攒着以后用，好处不到这个数就先留着。
-const KEEP_ROOM: f64 = 3.0;
-const KEEP_LOCK: f64 = 3.0;
-const KEEP_UPGRADE: f64 = 1.0;
 
 pub fn score(b: &Board, floor: &Board, goal: Goal) -> f64 {
     let Analysis {
@@ -219,24 +215,18 @@ pub struct Plan {
 
 /// 返回最多三套互不雷同的方案，最好的在前。
 ///
-/// `stored` 是指定房间的纹章，和手牌一起搜，但用一个要扣 `KEEP_ROOM` 分。
+/// 纹章最多带 6 个，满了捡不起新掉的，所以升级纹章能用就用。
 /// 每层按“剩余手牌”分组，各留 `width` 个局面：先放通路的局面当下分低，
 /// 分组后不会被先放房间的挤掉。
 pub fn solve(
     b: &Board,
     floor: &Board,
     hand: &[u8],
-    stored: &[u8],
     goal: Goal,
     upgrades: u8,
     width: usize,
 ) -> Vec<Plan> {
-    let mut left: Vec<u8> = hand
-        .iter()
-        .chain(stored)
-        .copied()
-        .filter(|&c| is_card(c))
-        .collect();
+    let mut left: Vec<u8> = hand.iter().copied().filter(|&c| is_card(c)).collect();
     left.sort_unstable();
     let depth = left.len();
     let start = Plan {
@@ -260,7 +250,6 @@ pub fn solve(
                 }
                 let mut rest = p.left.clone();
                 rest.remove(n);
-                let spent = KEEP_ROOM * spent(stored, &rest) as f64;
                 for cell in 0..N {
                     if !can_place(&p.board, &kinds, card, cell) {
                         continue;
@@ -270,7 +259,7 @@ pub fn solve(
                     if !seen.insert(board) {
                         continue;
                     }
-                    let s = score(&board, &p.floor, goal) + PLACED_BONUS * d as f64 - spent;
+                    let s = score(&board, &p.floor, goal) + PLACED_BONUS * d as f64;
                     let g = groups.entry(rest.clone()).or_default();
                     let at = g.partition_point(|q| q.score >= s);
                     if at >= width {
@@ -323,14 +312,6 @@ pub fn solve(
     picked
 }
 
-/// 同种房间先用手牌，剩下的不够才算动了纹章。
-fn spent(stored: &[u8], rest: &[u8]) -> usize {
-    let of = |v: &[u8], k: u8| v.iter().filter(|&&x| x == k).count();
-    (GARRISON..=VAULT)
-        .map(|k| of(stored, k).saturating_sub(of(rest, k)))
-        .sum()
-}
-
 /// 同分时按棋盘排，保证每次结果一致（HashMap 的遍历顺序不固定）。
 fn sort_plans(v: &mut [Plan]) {
     v.sort_by(|a, b| {
@@ -341,19 +322,22 @@ fn sort_plans(v: &mut [Plan]) {
 }
 
 fn upgrade_best(p: &mut Plan, goal: Goal) -> bool {
-    let t = analyse(&p.board, &p.floor).tiers;
+    let Analysis {
+        tiers: t, reach, ..
+    } = analyse(&p.board, &p.floor);
     let before = score(&p.board, &p.floor, goal);
     let mut best: Option<(f64, usize)> = None;
     for i in 0..N {
         if t[i] == 0 || t[i] >= 3 || p.board[i] == VAULT {
             continue;
         }
-        // 同一间不叠加；看重工作台的目标只为冲 3 级花。
+        // 同一间不叠加：定过等级的多半已经升过。祭坛和密探的等级本来就靠手动定。
+        let by_hand = matches!(p.board[i], ALTAR | SPYMASTER);
         let used = p
             .steps
             .iter()
             .any(|s| matches!(s, Step::Upgrade { cell } if *cell == i));
-        if used || (t[i] < 2 && matches!(goal, Goal::Money | Goal::Atziri)) {
+        if used || !reach[i] || (p.floor[i] > 0 && !by_hand) {
             continue;
         }
         let mut f = p.floor;
@@ -363,9 +347,7 @@ fn upgrade_best(p: &mut Plan, goal: Goal) -> bool {
             best = Some((s, i));
         }
     }
-    let Some((s, cell)) = best.filter(|x| x.0 - before >= KEEP_UPGRADE) else {
-        return false;
-    };
+    let Some((s, cell)) = best else { return false };
     p.floor[cell] = t[cell] + 1;
     p.score += s - before;
     p.steps.push(Step::Upgrade { cell });
@@ -407,7 +389,7 @@ pub fn worth_locking(b: &Board, floor: &Board, goal: Goal) -> Vec<usize> {
         };
         nf[i] = 0;
         let loss = base - score(&nb, &nf, goal);
-        if loss >= KEEP_LOCK {
+        if loss > 0.0 {
             out.push((loss, i));
         }
     }

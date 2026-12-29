@@ -137,6 +137,23 @@ await page.click('#reroll');
 assert.equal(await page.locator('#hand button').count(), 0);
 assert.equal(await page.locator('#bag button').count(), 2);
 
+// 6 张手牌加 6 个指定房间也不能算太久；用掉的都扣掉
+await load('.........\n.........\n.........\n.........\n....│....\n....│....\n....│....\n....│....\n....│....\n手牌 gctrl─\n纹章 +s+w+f+u+a+e');
+const start = Date.now();
+await main.click();
+await page.waitForSelector('#steps li');
+console.log(`12 张牌求解 ${Date.now() - start} 毫秒`);
+assert.ok(Date.now() - start < 8000);
+assert.ok(await page.locator('#steps li').count() >= 10);
+await shot('10-many');
+await page.click('#back');
+await load('.........\n.........\n.........\n.........\n.........\n.........\n....│....\n....│r...\n....│....\n手牌 g\n纹章 UM');
+await main.click();
+await page.waitForSelector('#steps li');
+await main.click();
+assert.equal(await page.locator('#bag button').count(), 0, '升级和加词缀都用掉');
+await main.click();
+
 // 从空棋盘开始
 await page.click('#clear');
 await page.click('#roads [data-k="│"]');

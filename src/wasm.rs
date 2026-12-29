@@ -1,6 +1,6 @@
 //! 给网页用的接口：输入输出都走一块固定的字节缓冲区。
 //!
-//! 输入：棋盘 81 + 最低等级 81 + 目标 + 升级纹章数 + 手牌数 + 手牌 + 指定房间纹章数 + 房间。
+//! 输入：棋盘 81 + 最低等级 81 + 目标 + 升级纹章数 + 手牌数 + 手牌（指定房间的纹章也算手牌）。
 //! `analyse` 输出：种类 81 + 等级 81 + 可达 81 + 哪几面有门 81。
 //! `route` 输出：步数（两字节，低位在前）和逐格走法，停留数和停留的格。
 //! `spots` 输入的第一张手牌是要放的奖励房，输出每格还要铺几张通路，0 是别放。
@@ -15,8 +15,7 @@ use crate::spots::spots;
 use std::cell::RefCell;
 
 const SIZE: usize = 2048;
-const MAX_HAND: usize = 9;
-const MAX_STORED: usize = 6;
+const MAX_HAND: usize = 15;
 const NONE: u8 = 255;
 
 /// 分组数随牌数翻倍，牌多时每组少留一些，免得算太久。
@@ -41,7 +40,6 @@ struct Input {
     goal: Goal,
     upgrades: u8,
     hand: Vec<u8>,
-    stored: Vec<u8>,
 }
 
 fn read() -> Input {
@@ -53,15 +51,12 @@ fn read() -> Input {
             floor[i] = b[N + i].min(4);
         }
         let n = usize::from(b[2 * N + 2]).min(MAX_HAND);
-        let at = 2 * N + 3 + n;
-        let m = usize::from(b[at]).min(MAX_STORED);
         Input {
             board,
             floor,
             goal: Goal::ALL[usize::from(b[2 * N]).min(3)],
             upgrades: b[2 * N + 1].min(6),
-            hand: b[2 * N + 3..at].to_vec(),
-            stored: b[at + 1..at + 1 + m].to_vec(),
+            hand: b[2 * N + 3..2 * N + 3 + n].to_vec(),
         }
     })
 }
@@ -111,10 +106,9 @@ pub extern "C" fn solve_board() {
         &i.board,
         &i.floor,
         &i.hand,
-        &i.stored,
         i.goal,
         i.upgrades,
-        beam(i.hand.len() + i.stored.len()),
+        beam(i.hand.len()),
     );
     let mut out = vec![plans.len() as u8];
     for p in &plans {
