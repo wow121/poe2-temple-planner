@@ -37,6 +37,7 @@ em{font:700 20px/1 system-ui;font-style:normal}
 #board .new{outline:3px solid var(--jade);outline-offset:-1px;z-index:1}
 #board i{position:absolute;top:-5px;left:-5px;background:var(--jade);color:var(--dark);font:700 13px/20px system-ui;min-width:20px;padding:0 4px;border-radius:10px;transform:rotate(-45deg);z-index:3}
 #board .lock{left:auto;right:-8px;top:-8px;padding:0;background:none}#board .lock img{width:28px;height:28px;display:block}
+#board .spot .t{color:var(--dim);font-size:15px}#board .best{background:var(--jade)}#board .best .t{color:var(--dark);font-weight:700}
 #board .sel{outline:3px solid #fff;z-index:2}
 #board .fell{outline:3px dashed #ff8f86;outline-offset:-3px}
 #board .fell .t{font-size:13px}
@@ -85,9 +86,10 @@ summary{min-height:44px;line-height:44px;cursor:pointer}
 <section class="run" id="route"></section>
 <section class="run" id="kill"><h2>这趟打死建筑师了吗？</h2>
 <div class="chips"><button id="killed" aria-pressed="false">打死了</button></div>
-<div id="rewards"><p style="margin-top:10px">把你在他的控制台里选的奖励房，拖到游戏里放的那几格。再把建筑师拖到他的新位置。</p>
+<div id="rewards"><p style="margin-top:10px">先选一间奖励房，看棋盘上推荐的位置，在游戏里放好后点同一格（也可以直接拖）。最后把建筑师放到他的新位置。</p>
+<p id="where"></p>
 <div class="chips icons" id="rewardlist"></div>
-<p class="dim" style="margin-top:8px"><span id="tip"></span>控制台给的格子里，挑离通路近的。下一轮算摆法时会把路往奖励房接。</p></div></section>
+<p class="dim" style="margin-top:8px"><span id="tip"></span>下一轮算摆法时会把路往奖励房接。</p></div></section>
 <section class="run"><h2>点掉塌了的格子</h2>
 <p>点一次：还连着别处的房间会变成通路，其余变成空格。和游戏里不一样就再点一次改成空格，再点一次恢复。</p>
 <p class="dim">平时大约塌一成，打死建筑师或女王大约塌三成。标完点棋盘下面的按钮，进入下一轮选卡。</p></section>
@@ -135,6 +137,7 @@ let wasm;
 const input=(B,F,goal='money',ups=0,hand=[])=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).set([...B.map(k=>ID[k]),...F,Object.keys(GOALS).indexOf(goal),ups,hand.length,...hand.map(k=>ID[k])]);
 const output=()=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).slice();
 function analyse(B,F){input(B,F);wasm.analyse_board();const o=output();return{K:[...o.slice(0,N)].map(x=>NAMES[x]),t:[...o.slice(N,2*N)],R:[...o.slice(2*N,3*N)],D:[...o.slice(3*N,4*N)]}}
+function spots(B,F,k){input(B,F,'money',0,[k]);wasm.spots_board();return[...output().slice(0,N)]}
 function route(B,F){input(B,F);wasm.route_board();const o=output(),n=o[0]+o[1]*256;return{walk:[...o.slice(2,2+n)],stops:[...o.slice(3+n,3+n+o[2+n])]}}
 function solve(B,F,hand,goal,ups){
   input(B,F,goal,ups,hand);wasm.solve_board();
@@ -204,14 +207,15 @@ function notes(B,A){ // 这趟要留意的奖励房和首领
   return o.length?`<p><b>这趟进去：</b>${o.join('；')}。</p>`:''}
 const fell=i=>st.phase==='run'&&st.old.B[i]!==st.B[i];
 function render(){
-  const P=plans[pi],run=st.phase==='run',B=P?P.B:st.B,F=P?P.F:st.F,{K,t,R,D}=analyse(B,F),no={},go=trip(),A=go?go.A:{D,R,K};
+  const P=plans[pi],run=st.phase==='run',B=P?P.B:st.B,F=P?P.F:st.F,{K,t,R,D}=analyse(B,F),no={},go=trip(),A=go?go.A:{D,R,K},
+    want=st.pick||'restricted',near=run&&st.kill&&want!=='architect'?spots(B,F,want).map((x,i)=>st.old.B[i]?0:x):[],least=Math.min(...near.filter(Boolean));
   if(P)P.steps.forEach((s,n)=>no[s.i]=(no[s.i]?no[s.i]+'·':'')+(n+1));
   go?.stops.forEach((i,n)=>no[i]=n+1);
   document.body.dataset.phase=run?'run':P?'place':'plan';
   $('board').innerHTML=`<b class="out" style="grid-area:1/5" title="阿兹里的殿堂">${ico('atziri')}${no[82]?`<i>${no[82]}</i>`:''}</b>`+B.map((b,i)=>{
     const k=road(b)?b:K[i],d=T[k],gone=fell(i);
     const name=k?full(k)+(t[i]&&k!=='vault'?` ${t[i]} 级`:''):'空',say=name+(gone?'，已塌':'');
-    return`<button data-i="${i}" style="grid-area:${(i/9|0)+2}/${i%9+1};${k?`--c:${d[3]}`:''}" class="${[k?road(k)?'path':'room':'',k&&k!=='blocked'&&!A.R[i]?'far':'',P&&no[i]?'new':'',sel===i?'sel':'',gone?'fell':''].join(' ')}" title="${k||gone?say:''}" aria-label="第 ${(i/9|0)+1} 行第 ${i%9+1} 列：${say}">${b in SHAPE?lines(SHAPE[b]):''}<span class="t">${gone&&go?ico(st.old.B[i]):gone&&!b?'塌':k&&!(b in SHAPE)?ico(k):''}</span>${t[i]&&k!=='vault'?`<s>${t[i]}</s>`:''}${no[i]?`<i>${no[i]}</i>`:''}${P&&P.lock===i?`<i class="lock">${ico('lock')}</i>`:''}</button>`}).join('')+'<b class="out" style="grid-area:11/5">入口</b>'+overlay(A,go?.walk??[]);
+    return`<button data-i="${i}" style="grid-area:${(i/9|0)+2}/${i%9+1};${k?`--c:${d[3]}`:''}" class="${[k?road(k)?'path':'room':'',k&&k!=='blocked'&&!A.R[i]?'far':'',P&&no[i]?'new':'',sel===i?'sel':'',near[i]?near[i]===least?'spot best':'spot':'',gone?'fell':''].join(' ')}" title="${near[i]?`放这里还要铺 ${near[i]} 张路`:k||gone?say:''}" aria-label="第 ${(i/9|0)+1} 行第 ${i%9+1} 列：${say}">${b in SHAPE?lines(SHAPE[b]):''}<span class="t">${gone&&go?ico(st.old.B[i]):gone&&!b?'塌':k&&!(b in SHAPE)?ico(k):near[i]||''}</span>${t[i]&&k!=='vault'?`<s>${t[i]}</s>`:''}${no[i]?`<i>${no[i]}</i>`:''}${P&&P.lock===i?`<i class="lock">${ico('lock')}</i>`:''}</button>`}).join('')+'<b class="out" style="grid-area:11/5">入口</b>'+overlay(A,go?.walk??[]);
   $('route').hidden=!go;
   if(go){const lost=go.A.K.filter((k,i)=>k&&!road(k)&&k!=='blocked'&&!go.A.R[i]);
     $('route').innerHTML='<h2>这趟怎么走</h2>'+(go.stops.length?`<p>从入口出发，按棋盘上的箭头和数字清房间。并排两条线的地方，是走进去再原路退回来。</p><div class="stops">${go.stops.map((i,n)=>`<span data-c="${i}"><b>${n+1}</b>${label(i===82?'atziri':go.A.K[i])}</span>`).join('')}</div>`:'<p>没有走得到的房间，这趟只有通路。</p>')+
@@ -226,6 +230,7 @@ function render(){
   const arch=run&&(st.kill||st.B.includes('architect'));$('kill').hidden=!arch;$('rewards').hidden=!st.kill;
   $('killed').setAttribute('aria-pressed',!!st.kill);
   chips('rewardlist',[...REWARD,'architect'].map(k=>tile(k,st.pick===k,k==='architect'?'新位置':'')),k=>{st.pick=st.pick===k?'':k;save();render()});
+  $('where').innerHTML=want==='architect'?'建筑师搬到哪格由游戏决定，照着放就行。':near.some(Boolean)?`<b>放哪格：</b>空格上的数字是${want==='access'?'同一趟接通谒见厅和女王总共':'放在那里'}还要铺几张路。游戏里能放的几格中，挑数字最小的，绿色最省。没数字的别放。`:'';
   $('tip').textContent=st.goal==='atziri'?'要打女王，谒见厅必选（神庙 75 级以上才给）。':'优先选萃取厅、琪莎拉的宝库、敬畏宝库；想打女王就带上谒见厅。';
   chips('goals',Object.entries(GOALS).map(([k,g])=>[k,g,st.goal===k]),k=>change(()=>st.goal=k));
   document.querySelectorAll('#flow b').forEach((e,n)=>e.className=n===(run?2:P?1:0)?'on':'');
@@ -285,6 +290,7 @@ addEventListener('pointerdown',e=>{
 addEventListener('pointermove',e=>{
   if(!drag)return;
   if(!dragged){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
+    if(drag.from==='rewardlist'){st.pick=drag.k;render()}
     dragged=true;document.body.classList.add('dragging');
     const g=document.createElement('div');g.id='ghost';g.innerHTML=ico(drag.k);document.body.append(g)}
   $('ghost').style.left=e.clientX+'px';$('ghost').style.top=e.clientY+'px';

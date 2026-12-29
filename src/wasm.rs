@@ -3,6 +3,7 @@
 //! 输入：棋盘 81 + 最低等级 81 + 目标 + 升级纹章数 + 手牌数 + 手牌。
 //! `analyse` 输出：种类 81 + 等级 81 + 可达 81 + 哪几面有门 81。
 //! `route` 输出：步数（两字节，低位在前）和逐格走法，停留数和停留的格。
+//! `spots` 输入的第一张手牌是要放的奖励房，输出每格还要铺几张通路，0 是别放。
 //! 81 是前厅，82 是阿兹里的殿堂。
 //! `solve` 输出：方案数；每套方案依次是棋盘 81、最低等级 81、
 //! 剩余手牌数和手牌、步数和 (卡, 格)、该锁的格、想要的卡数和 (卡, 格)。
@@ -10,6 +11,7 @@
 use crate::route::route;
 use crate::rules::*;
 use crate::solver::{self, Goal, Step};
+use crate::spots::spots;
 use std::cell::RefCell;
 
 const SIZE: usize = 2048;
@@ -77,6 +79,13 @@ pub extern "C" fn route_board() {
     out.push(r.stops.len() as u8);
     out.extend(r.stops.iter().map(|&c| c as u8));
     write(&out);
+}
+
+#[no_mangle]
+pub extern "C" fn spots_board() {
+    let i = read();
+    let room = i.hand.first().copied().unwrap_or(RESTRICTED);
+    write(&spots(&i.board, &i.floor, room));
 }
 
 #[no_mangle]

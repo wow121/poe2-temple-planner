@@ -2,4 +2,5 @@
 pub mod route;
 pub mod rules;
 pub mod solver;
+pub mod spots;
 mod wasm;

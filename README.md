@@ -10,6 +10,7 @@
 |---|---|
 | `src/rules.rs` | 棋盘规则：哪些房间相连、怎么升级、从入口能走到哪 |
 | `src/solver.rs` | 按目标打分，用束搜索找摆法 |
+| `src/spots.rs` | 建筑师的奖励房放哪格最省路 |
 | `src/route.rs` | 摆完后的刷图路线：清完走得到的房间，首领放最后，少走回头路 |
 | `src/wasm.rs` | 给网页用的 WebAssembly 接口 |
 | `web/index.html` | 界面，计算全部在浏览器里完成 |
