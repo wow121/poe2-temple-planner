@@ -1,13 +1,16 @@
 use temple_solver::rules::*;
 use temple_solver::solver::*;
 
-/// 从上到下 9 行，字母同网页的存档码；入口和阿兹里自动补上。
+/// 从上到下 9 行，字母同网页的存档码。
 fn board(rows: [&str; 9]) -> Board {
     let mut b = [EMPTY; N];
     for (i, ch) in rows.concat().chars().enumerate() {
         b[i] = match ch {
             '.' => EMPTY,
             'p' => PATH,
+            '│' => path(NORTH | SOUTH),
+            '─' => path(EAST | WEST),
+            '└' => path(NORTH | EAST),
             'g' => GARRISON,
             'c' => COMMANDER,
             'a' => ARMOURY,
@@ -26,12 +29,13 @@ fn board(rows: [&str; 9]) -> Board {
             _ => panic!("未知字母 {ch}"),
         };
     }
-    b[ENTRANCE] = PATH;
-    b[ATZIRI_CELL] = ATZIRI;
     b
 }
 const E: &str = ".........";
+const P: &str = "....p....";
 const AUTO: Board = [0; N];
+const STRAIGHT: u8 = path(NORTH | SOUTH);
+const FLAT: u8 = path(EAST | WEST);
 
 fn sample() -> Board {
     board([
@@ -43,47 +47,71 @@ fn sample() -> Board {
         "....pt...",
         "..gcpb...",
         "...gps...",
-        E,
+        P,
     ])
+}
+
+fn legal(b: &Board, card: u8) -> Vec<usize> {
+    let kinds = analyse(b, &AUTO).kinds;
+    (0..N).filter(|&i| can_place(b, &kinds, card, i)).collect()
 }
 
 #[test]
 fn neighbours_raise_tiers() {
-    let a = analyse(
-        &board([E, E, E, E, E, E, "...tltrb.", "....p....", E]),
-        &AUTO,
-    );
+    let a = analyse(&board([E, E, E, E, E, E, "...tltrb.", P, P]), &AUTO);
     assert_eq!(a.tiers[58], 3, "炼金夹在两个奇术中间");
     assert_eq!(a.tiers[60], 3, "腐化挨奇术和祭坛");
-    let a = analyse(
-        &board([E, E, E, E, E, E, "...gcg...", "....p....", E]),
-        &AUTO,
-    );
+    let a = analyse(&board([E, E, E, E, E, E, "...gcg...", P, P]), &AUTO);
     assert_eq!(a.tiers[58], 2, "两个护卫间");
     assert_eq!(a.tiers[57], 2);
 }
 
 #[test]
-fn generator_powers_smithy_and_golem() {
-    let a = analyse(
-        &board([E, E, E, E, E, "....e....", "....p....", "....psw..", E]),
-        &AUTO,
-    );
-    assert_eq!(a.tiers[68], 3);
-    assert_eq!(a.tiers[69], 1, "工坊在 4 格外，1 级发电机够不着");
+fn paths_grow_only_from_paths_their_exits_face() {
+    let b = board([E, E, E, E, E, E, "....g....", P, P]);
+    assert_eq!(legal(&b, STRAIGHT), Vec::<usize>::new(), "上面被房间挡住");
+    assert_eq!(legal(&b, FLAT), [66, 68, 75, 77], "横路只能接在左右");
+    assert!(!legal(&b, path(15)).contains(&49), "不能从房间接出通路");
+    let empty = [EMPTY; N];
+    assert_eq!(legal(&empty, STRAIGHT), [FOYER_CELL], "第一格从前厅接");
+    assert!(legal(&empty, FLAT).is_empty(), "横路没有朝前厅的出口");
+}
+
+#[test]
+fn neighbouring_path_shape_does_not_matter_for_placing() {
+    // 已有的竖路没有朝右的出口，新的横路照样能接，房间也能贴。
+    let b = board([E, E, E, E, E, E, E, E, "....│...."]);
+    assert!(legal(&b, FLAT).contains(&77));
+    assert!(legal(&b, GARRISON).contains(&77));
+}
+
+#[test]
+fn generator_needs_a_path_exit_facing_it() {
+    let b = board([E, E, E, E, E, E, E, E, "....│...."]);
+    assert_eq!(legal(&b, GENERATOR), [67], "竖路只有上面那格能接发电机");
+}
+
+#[test]
+fn power_travels_along_paths() {
+    let a = analyse(&board([E, E, E, E, E, E, E, "...epps..", P]), &AUTO);
+    assert_eq!(a.tiers[69], 2, "隔两格通路，1 级发电机够得着");
+    let a = analyse(&board([E, E, E, E, E, E, E, "..epppps.", P]), &AUTO);
+    assert_eq!(a.tiers[70], 1, "隔四格就够不着");
+    let a = analyse(&board([E, E, E, E, E, E, "...es....", "....p....", P]), &AUTO);
+    assert_eq!(a.tiers[58], 1, "贴着发电机但没有通路传电");
 }
 
 #[test]
 fn garrison_transforms() {
-    let a = analyse(&board([E, E, E, E, E, E, E, "...ygp...", E]), &AUTO);
+    let a = analyse(&board([E, E, E, E, E, E, E, "...ygp...", P]), &AUTO);
     assert_eq!((a.kinds[67], a.tiers[67]), (LEGION, 2));
-    let a = analyse(&board([E, E, E, E, E, E, E, "...fgp...", E]), &AUTO);
+    let a = analyse(&board([E, E, E, E, E, E, E, "...fgp...", P]), &AUTO);
     assert_eq!((a.kinds[67], a.tiers[67]), (STEEL, 2));
 }
 
 #[test]
 fn thaumaturge_copies_altar_and_manual_tier_wins() {
-    let b = board([E, E, E, E, E, E, "....ptb..", "....p....", E]);
+    let b = board([E, E, E, E, E, E, "....ptb..", P, P]);
     let mut f = AUTO;
     f[60] = 3;
     assert_eq!(analyse(&b, &f).tiers[59], 3);
@@ -91,18 +119,58 @@ fn thaumaturge_copies_altar_and_manual_tier_wins() {
 
 #[test]
 fn unlinked_rooms_are_unreachable_and_altar_is_unique() {
-    let b = board([E, E, E, E, E, E, "....pbs..", "....p....", E]);
+    let b = board([E, E, E, E, E, E, "....pbs..", P, P]);
     let a = analyse(&b, &AUTO);
     assert!(a.reach[59] && !a.reach[60], "祭坛和铁匠之间没有门");
-    assert!((0..N).all(|i| !can_place(&b, &a.kinds, ALTAR, i)));
+    assert_eq!((a.doors[59], a.doors[58], a.doors[76]), (1, 2, 2));
+    assert!(legal(&b, ALTAR).is_empty());
+}
+
+#[test]
+fn architect_links_to_any_touching_room() {
+    let b = board([E, E, E, E, E, E, "....A....", "....s....", P]);
+    assert!(analyse(&b, &AUTO).reach[58]);
 }
 
 #[test]
 fn route_goal_closes_the_gap_to_the_architect() {
-    let b = sample();
-    let p = &solve(&b, &AUTO, &[PATH, PATH, PATH], Goal::Atziri, 0, 20)[0];
+    // 路在第 6 行，建筑师在第 3 行：两格竖路正好接上。
+    let p = &solve(&sample(), &AUTO, &[STRAIGHT; 3], Goal::Atziri, 0, 20)[0];
     let k = analyse(&p.board, &p.floor).kinds;
-    assert_eq!(missing_paths(&k, ENTRANCE, 22), 0);
+    assert_eq!(missing_paths(&k, FOYER, 22), 0);
+}
+
+/// 玩家实报：旧版把通路接在了护卫间后面，游戏里放不下。
+#[test]
+fn paths_are_never_attached_to_a_garrison() {
+    let b = board([
+        E,
+        E,
+        E,
+        E,
+        E,
+        "...ppg...",
+        "....ppg..",
+        "...gp....",
+        P,
+    ]);
+    let hand = [STRAIGHT, FLAT, THAUM, SMITHY, ALCHEMY, GOLEM];
+    for goal in Goal::ALL {
+        for p in solve(&b, &AUTO, &hand, goal, 0, 40) {
+            let mut now = b;
+            for s in &p.steps {
+                let Step::Place { card, cell } = *s else {
+                    continue;
+                };
+                if is_path(card) {
+                    let step = if card == FLAT { 1 } else { 9 };
+                    let touches = |j: Option<usize>| j.is_some_and(|j| j < N && is_path(now[j]));
+                    assert!(touches(cell.checked_sub(step)) || touches(Some(cell + step)));
+                }
+                now[cell] = card;
+            }
+        }
+    }
 }
 
 #[test]
@@ -120,7 +188,7 @@ fn blocked_cells_are_never_used() {
 
 #[test]
 fn every_step_is_legal_in_order() {
-    let hand = [CORRUPT, THAUM, ALCHEMY, GOLEM, GENERATOR, PATH];
+    let hand = [CORRUPT, THAUM, ALCHEMY, GOLEM, GENERATOR, FLAT];
     for goal in Goal::ALL {
         for p in solve(&sample(), &AUTO, &hand, goal, 1, 20) {
             let mut b = sample();
@@ -159,8 +227,12 @@ fn matches_brute_force_on_small_hands() {
         seed = (seed * 1103515245 + 12345) % 2147483648;
         (seed >> 8) % m
     };
-    for _ in 0..60 {
-        let hand: Vec<u8> = (0..3).map(|_| 1 + roll(15) as u8).collect();
+    let mut cards: Vec<u8> = (GARRISON..=VAULT).collect();
+    cards.extend([3u8, 5, 6, 9, 10, 12, 15].map(path));
+    for _ in 0..80 {
+        let hand: Vec<u8> = (0..3)
+            .map(|_| cards[roll(cards.len() as u64) as usize])
+            .collect();
         let goal = Goal::ALL[roll(4) as usize];
         let mut best = f64::MIN;
         brute(&mut sample(), &hand, 0, goal, &mut best);

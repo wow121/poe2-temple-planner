@@ -1,7 +1,7 @@
 //! 给网页用的接口：输入输出都走一块固定的字节缓冲区。
 //!
 //! 输入：棋盘 81 + 最低等级 81 + 目标 + 升级纹章数 + 手牌数 + 手牌。
-//! `analyse` 输出：种类 81 + 等级 81 + 可达 81。
+//! `analyse` 输出：种类 81 + 等级 81 + 可达 81 + 门数 81。
 //! `solve` 输出：方案数；每套方案依次是棋盘 81、最低等级 81、
 //! 剩余手牌数和手牌、步数和 (卡, 格)、该锁的格、想要的卡数和 (卡, 格)。
 //! 卡为 255 表示升级纹章，格为 255 表示没有。
@@ -31,11 +31,9 @@ fn read() -> Input {
         let mut board = [EMPTY; N];
         let mut floor = [0; N];
         for i in 0..N {
-            board[i] = if b[i] <= BLOCKED { b[i] } else { EMPTY };
+            board[i] = if is_valid(b[i]) { b[i] } else { EMPTY };
             floor[i] = b[N + i].min(4);
         }
-        board[ENTRANCE] = PATH;
-        board[ATZIRI_CELL] = ATZIRI;
         let n = usize::from(b[2 * N + 2]).min(MAX_HAND);
         Input {
             board,
@@ -63,6 +61,7 @@ pub extern "C" fn analyse_board() {
     let mut out = a.kinds.to_vec();
     out.extend(a.tiers);
     out.extend(a.reach.map(u8::from));
+    out.extend(a.doors);
     write(&out);
 }
 

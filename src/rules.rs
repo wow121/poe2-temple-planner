@@ -1,14 +1,18 @@
 //! 棋盘规则：谁能连谁、每间房几级、从入口能走到哪。
 
 pub const N: usize = 81;
-/// 入口：底边正中。
-pub const ENTRANCE: usize = 76;
-/// 阿兹里的殿堂：顶边正中。
+/// 前厅在棋盘外，挨着底边正中这格，作用等于四向通路。
+pub const FOYER_CELL: usize = 76;
+/// 阿兹里的殿堂在棋盘外，挨着顶边正中这格。
 pub const ATZIRI_CELL: usize = 4;
+/// 路线计算里的两个棋盘外节点。
+pub const FOYER: usize = 81;
+pub const ATZIRI: usize = 82;
 pub const MAX_COMPUTED_TIER: u8 = 3;
 
 // 编号和 web/index.html 里 T 的顺序一一对应，改一边必须改另一边。
 pub const EMPTY: u8 = 0;
+/// 形状不明的通路，按四向算。坍塌的房间变成的通路也用它。
 pub const PATH: u8 = 1;
 pub const GARRISON: u8 = 2;
 pub const COMMANDER: u8 = 3;
@@ -27,45 +31,75 @@ pub const VAULT: u8 = 15;
 pub const ARCHITECT: u8 = 16;
 pub const ACCESS: u8 = 17;
 pub const RESTRICTED: u8 = 18;
-pub const ATZIRI: u8 = 19;
+// 19 空着，网页那边用来放“女王”这个标签。
 pub const BLOCKED: u8 = 20;
 /// 护卫间挨密探书房变成的毒蛇亲卫。
 pub const LEGION: u8 = 21;
 /// 护卫间挨义体研究所变成的钢肤营区。
 pub const STEEL: u8 = 22;
 pub const KINDS: usize = 23;
+/// 有形状的通路 = SHAPED + 出口掩码。
+const SHAPED: u8 = 32;
+pub const NORTH: u8 = 1;
+pub const EAST: u8 = 2;
+pub const SOUTH: u8 = 4;
+pub const WEST: u8 = 8;
 
 pub type Board = [u8; N];
 
-/// 能作为手牌打出的种类。
-pub fn is_card(k: u8) -> bool {
-    (PATH..=VAULT).contains(&k)
+pub const fn path(exits: u8) -> u8 {
+    SHAPED + exits
 }
 
-pub fn neighbours(i: usize) -> impl Iterator<Item = usize> {
+pub fn is_path(code: u8) -> bool {
+    code == PATH || (SHAPED..SHAPED + 16).contains(&code)
+}
+
+/// 通路朝哪几面有出口。
+fn exits(code: u8) -> u8 {
+    if code >= SHAPED {
+        code - SHAPED
+    } else {
+        15
+    }
+}
+
+pub fn is_valid(code: u8) -> bool {
+    code <= BLOCKED || (is_path(code) && exits(code).count_ones() >= 2)
+}
+
+/// 能作为手牌打出的卡。
+pub fn is_card(code: u8) -> bool {
+    (GARRISON..=VAULT).contains(&code) || (code >= SHAPED && is_valid(code))
+}
+
+/// 相邻的格子，以及从 `i` 看过去的方向。
+fn around(i: usize) -> impl Iterator<Item = (usize, u8)> {
     let (r, c) = (i / 9, i % 9);
     [
-        (r > 0).then(|| i.wrapping_sub(9)),
-        (c < 8).then_some(i + 1),
-        (r < 8).then_some(i + 9),
-        (c > 0).then(|| i.wrapping_sub(1)),
+        (r > 0).then(|| (i - 9, NORTH)),
+        (c < 8).then(|| (i + 1, EAST)),
+        (r < 8).then(|| (i + 9, SOUTH)),
+        (c > 0).then(|| (i - 1, WEST)),
     ]
     .into_iter()
     .flatten()
 }
 
-fn distance(a: usize, b: usize) -> usize {
-    (a / 9).abs_diff(b / 9) + (a % 9).abs_diff(b % 9)
+pub fn neighbours(i: usize) -> impl Iterator<Item = usize> {
+    around(i).map(|(j, _)| j)
 }
 
-/// 两间相邻的房间之间有没有门。
-pub fn linked(a: u8, b: u8) -> bool {
-    if a == EMPTY || b == EMPTY || a == BLOCKED || b == BLOCKED {
-        return false;
+fn opposite(dir: u8) -> u8 {
+    if dir > 2 {
+        dir >> 2
+    } else {
+        dir << 2
     }
-    if a == PATH || b == PATH {
-        return true;
-    }
+}
+
+/// 两间相邻的房间会不会互相升级或变身，会才有门。
+fn interacts(a: u8, b: u8) -> bool {
     matches!(
         (a.min(b), a.max(b)),
         (GARRISON, COMMANDER | ARMOURY | SYNTH | SPYMASTER)
@@ -78,6 +112,21 @@ pub fn linked(a: u8, b: u8) -> bool {
             | (GENERATOR, THAUM | ALTAR)
             | (ALTAR, CORRUPT)
     )
+}
+
+/// `a` 和它 `dir` 方向的邻居 `b` 之间有没有门。传实际种类，通路要带形状。
+fn linked(a: u8, b: u8, dir: u8) -> bool {
+    if [a, b].iter().any(|&k| k == EMPTY || k == BLOCKED) {
+        return false;
+    }
+    match (is_path(a), is_path(b)) {
+        (true, true) => true,
+        // 发电机只认正对着它的通路出口，其他房间贴着通路就行。
+        (true, false) => b != GENERATOR || exits(a) & dir != 0,
+        (false, true) => a != GENERATOR || exits(b) & opposite(dir) != 0,
+        (false, false) if a == ARCHITECT || b == ARCHITECT => a != GENERATOR && b != GENERATOR,
+        (false, false) => interacts(a, b),
+    }
 }
 
 /// 某些房间旁边不能同时接的组合；相同两项表示同类最多一个。
@@ -114,13 +163,22 @@ fn conflicts(b: &Board, i: usize) -> bool {
 
 /// `kinds` 是 `analyse` 算出的实际种类（护卫间可能已变身）。
 pub fn can_place(b: &Board, kinds: &Board, card: u8, i: usize) -> bool {
-    if b[i] != EMPTY || i == ENTRANCE || i == ATZIRI_CELL {
+    if b[i] != EMPTY || (card == ALTAR && b.contains(&ALTAR)) {
         return false;
     }
-    if card == ALTAR && b.contains(&ALTAR) {
-        return false;
-    }
-    if !neighbours(i).any(|j| j != ATZIRI_CELL && linked(card, kinds[j])) {
+    let anchored = if is_path(card) {
+        // 至少一个出口对着已有通路或前厅；不能从房间接出来。
+        (i == FOYER_CELL && exits(card) & SOUTH != 0)
+            || around(i).any(|(j, dir)| exits(card) & dir != 0 && is_path(b[j]))
+    } else {
+        (i == FOYER_CELL && card != GENERATOR)
+            || around(i).any(|(j, dir)| {
+                kinds[j] != ARCHITECT
+                    && linked(card, kinds[j], dir)
+                    && (card != GENERATOR || is_path(b[j]))
+            })
+    };
+    if !anchored {
         return false;
     }
     let mut next = *b;
@@ -128,10 +186,46 @@ pub fn can_place(b: &Board, kinds: &Board, card: u8, i: usize) -> bool {
     !conflicts(&next, i)
 }
 
+/// 每格被几个发电机供电：先进正对它的通路，再沿通路传。
+fn powered(b: &Board, tiers: &[u8; N]) -> [u8; N] {
+    let mut out = [0u8; N];
+    for g in (0..N).filter(|&i| b[i] == GENERATOR) {
+        let range = (2 + tiers[g]).min(5);
+        let mut steps = [0u8; N];
+        let mut lit = [false; N];
+        let mut queue = std::collections::VecDeque::new();
+        for (j, dir) in around(g) {
+            if is_path(b[j]) && exits(b[j]) & opposite(dir) != 0 {
+                steps[j] = 1;
+                queue.push_back(j);
+            }
+        }
+        while let Some(i) = queue.pop_front() {
+            if steps[i] >= range {
+                continue;
+            }
+            for j in neighbours(i) {
+                if !is_path(b[j]) {
+                    lit[j] = true;
+                } else if steps[j] == 0 {
+                    steps[j] = steps[i] + 1;
+                    queue.push_back(j);
+                }
+            }
+        }
+        for i in 0..N {
+            out[i] += u8::from(lit[i]);
+        }
+    }
+    out
+}
+
 pub struct Analysis {
     pub kinds: Board,
     pub tiers: [u8; N],
     pub reach: [bool; N],
+    /// 有几扇门，前厅和阿兹里的殿堂也算。
+    pub doors: [u8; N],
 }
 
 /// `floor` 是玩家手动指定的最低等级，0 表示自动。
@@ -162,15 +256,8 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
     for i in at(GENERATOR) {
         t[i] = fix(i, 1 + on(i, THAUM) + on(i, ALTAR));
     }
-    let gens: Vec<(usize, usize)> = at(GENERATOR)
-        .map(|g| (g, (2 + t[g] as usize).min(5)))
-        .collect();
-    let power = |i: usize| {
-        gens.iter()
-            .filter(|&&(g, r)| distance(g, i) <= r)
-            .count()
-            .min(2) as u8
-    };
+    let supply = powered(b, &t);
+    let power = |i: usize| supply[i].min(2);
     for i in at(GOLEM) {
         t[i] = fix(i, 1 + power(i));
     }
@@ -210,12 +297,21 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
         t[i] = fix(i, n.max(1));
     }
 
+    let open = |i: usize| kinds[i] != EMPTY && kinds[i] != BLOCKED && kinds[i] != GENERATOR;
+    let mut doors = [0u8; N];
+    for i in 0..N {
+        doors[i] = around(i).filter(|&(j, d)| linked(kinds[i], kinds[j], d)).count() as u8
+            + u8::from((i == FOYER_CELL || i == ATZIRI_CELL) && open(i));
+    }
     let mut reach = [false; N];
-    reach[ENTRANCE] = true;
-    let mut stack = vec![ENTRANCE];
+    let mut stack = vec![];
+    if open(FOYER_CELL) {
+        reach[FOYER_CELL] = true;
+        stack.push(FOYER_CELL);
+    }
     while let Some(i) = stack.pop() {
-        for j in neighbours(i) {
-            if !reach[j] && linked(kinds[i], kinds[j]) {
+        for (j, dir) in around(i) {
+            if !reach[j] && linked(kinds[i], kinds[j], dir) {
                 reach[j] = true;
                 stack.push(j);
             }
@@ -225,13 +321,15 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
         kinds,
         tiers: t,
         reach,
+        doors,
     }
 }
 
 /// 从 `from` 走到 `to` 还要补几格通路；走不通返回 25。
+/// 两端可以是格子，也可以是 `FOYER` 或 `ATZIRI`。
 pub fn missing_paths(kinds: &Board, from: usize, to: usize) -> u32 {
     const FAR: u32 = 25;
-    let mut best = [FAR; N];
+    let mut best = [FAR; N + 2];
     best[from] = 0;
     let mut queue = std::collections::VecDeque::from([(from, 0u32)]);
     while let Some((i, d)) = queue.pop_front() {
@@ -241,10 +339,20 @@ pub fn missing_paths(kinds: &Board, from: usize, to: usize) -> u32 {
         if i == to {
             return d;
         }
-        let here = if kinds[i] == EMPTY { PATH } else { kinds[i] };
-        for j in neighbours(i) {
-            let empty = kinds[j] == EMPTY;
-            if !empty && !linked(here, kinds[j]) {
+        // 棋盘外的节点和待补的空格都当四向通路。
+        let code = |x: usize| if x >= N || kinds[x] == EMPTY { PATH } else { kinds[x] };
+        let inside = (i < N).then(|| around(i)).into_iter().flatten();
+        let outside = match i {
+            FOYER_CELL => Some((FOYER, SOUTH)),
+            ATZIRI_CELL => Some((ATZIRI, NORTH)),
+            FOYER => Some((FOYER_CELL, NORTH)),
+            ATZIRI => Some((ATZIRI_CELL, SOUTH)),
+            _ => None,
+        };
+        for (j, dir) in inside.chain(outside) {
+            let empty = j < N && kinds[j] == EMPTY;
+            // 通路只能接着通路铺。
+            if (empty && !is_path(code(i))) || !linked(code(i), code(j), dir) {
                 continue;
             }
             let nd = d + u32::from(empty);

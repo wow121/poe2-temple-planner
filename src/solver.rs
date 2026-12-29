@@ -98,6 +98,7 @@ pub fn score(b: &Board, floor: &Board, goal: Goal) -> f64 {
         kinds,
         tiers,
         reach,
+        ..
     } = analyse(b, floor);
     let mut boost = [0.0f64; KINDS];
     for i in 0..N {
@@ -113,7 +114,9 @@ pub fn score(b: &Board, floor: &Board, goal: Goal) -> f64 {
     for i in 0..N {
         let k = kinds[i];
         if k == EMPTY {
-            slots += usize::from(neighbours(i).any(|j| reach[j] && kinds[j] == PATH));
+            slots += usize::from(
+                i == FOYER_CELL || neighbours(i).any(|j| reach[j] && is_path(kinds[j])),
+            );
             continue;
         }
         let tier = tiers[i];
@@ -138,12 +141,12 @@ pub fn score(b: &Board, floor: &Board, goal: Goal) -> f64 {
     s += slots.min(14) as f64 * 0.12;
     if goal == Goal::Atziri {
         let gap = |a, z| f64::from(missing_paths(&kinds, a, z));
-        let to_queen = gap(ENTRANCE, ATZIRI_CELL);
+        let to_queen = gap(FOYER, ATZIRI);
         let find = |k| b.iter().position(|&x| x == k);
         let d = if let Some(key) = find(ACCESS) {
-            gap(ENTRANCE, key) + to_queen.min(gap(key, ATZIRI_CELL))
+            gap(FOYER, key) + to_queen.min(gap(key, ATZIRI))
         } else if let Some(a) = find(ARCHITECT) {
-            gap(ENTRANCE, a) + 0.3 * to_queen
+            gap(FOYER, a) + 0.3 * to_queen
         } else {
             to_queen
         };
@@ -319,15 +322,12 @@ pub fn wishes(b: &Board, floor: &Board, goal: Goal) -> Vec<(u8, usize)> {
 
 /// 塌掉后损失最大的房间，防坍塌纹章该给它。
 pub fn worth_locking(b: &Board, floor: &Board, goal: Goal) -> Option<usize> {
-    let kinds = analyse(b, floor).kinds;
+    let doors = analyse(b, floor).doors;
     let base = score(b, floor, goal);
     let mut best: Option<(f64, usize)> = None;
-    for i in (0..N).filter(|&i| is_card(b[i]) && b[i] != PATH) {
+    for i in (0..N).filter(|&i| is_card(b[i]) && !is_path(b[i])) {
         let (mut nb, mut nf) = (*b, *floor);
-        let doors = neighbours(i)
-            .filter(|&j| linked(kinds[i], kinds[j]))
-            .count();
-        nb[i] = if doors > 1 { PATH } else { EMPTY };
+        nb[i] = if doors[i] > 1 { PATH } else { EMPTY };
         nf[i] = 0;
         let loss = base - score(&nb, &nf, goal);
         if loss > best.map_or(0.5, |x| x.0) {
