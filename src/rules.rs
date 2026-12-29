@@ -77,6 +77,11 @@ pub fn is_valid(code: u8) -> bool {
         || (is_path(code) && exits(code).count_ones() >= 2)
 }
 
+/// 杀掉建筑师后放的房间，包括谒见厅。
+pub fn is_reward(k: u8) -> bool {
+    matches!(k, ACCESS | RESTRICTED) || (CURRENCY..=RUNE).contains(&k)
+}
+
 /// 能作为手牌打出的卡。
 pub fn is_card(code: u8) -> bool {
     (GARRISON..=VAULT).contains(&code) || (code >= SHAPED && is_valid(code))
@@ -134,6 +139,10 @@ fn linked(a: u8, b: u8, dir: u8) -> bool {
         (true, false) => b != GENERATOR || exits(a) & dir != 0,
         (false, true) => a != GENERATOR || exits(b) & opposite(dir) != 0,
         (false, false) if a == ARCHITECT || b == ARCHITECT => a != GENERATOR && b != GENERATOR,
+        // 奖励房挨着普通房间就通（玩家在游戏里确认过工坊）。两间奖励房之间没有依据，先当不通。
+        (false, false) if is_reward(a) || is_reward(b) => {
+            is_reward(a) != is_reward(b) && a != GENERATOR && b != GENERATOR
+        }
         (false, false) => interacts(a, b),
     }
 }
@@ -188,6 +197,7 @@ pub fn can_place(b: &Board, kinds: &Board, card: u8, i: usize) -> bool {
         (i == FOYER_CELL && card != GENERATOR)
             || around(i).any(|(j, dir)| {
                 kinds[j] != ARCHITECT
+                    && !is_reward(kinds[j])
                     && linked(card, kinds[j], dir)
                     && (card != GENERATOR || is_path(b[j]))
             })
