@@ -14,9 +14,7 @@ fn board(cells: &[(usize, u8)]) -> Board {
 
 /// 正中一条从入口往上的路，到第 `top` 行为止。
 fn trunk(top: usize) -> Vec<(usize, u8)> {
-    (top..9)
-        .map(|r| (r * 9 + 4, path(NORTH | SOUTH)))
-        .collect()
+    (top..9).map(|r| (r * 9 + 4, path(NORTH | SOUTH))).collect()
 }
 
 fn check_walk(b: &Board) -> Vec<usize> {

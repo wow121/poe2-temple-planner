@@ -370,7 +370,11 @@ pub fn worth_locking(b: &Board, floor: &Board, goal: Goal) -> Option<usize> {
     let mut best: Option<(f64, usize)> = None;
     for i in (0..N).filter(|&i| is_card(b[i]) && !is_path(b[i])) {
         let (mut nb, mut nf) = (*b, *floor);
-        nb[i] = if doors[i].count_ones() > 1 { PATH } else { EMPTY };
+        nb[i] = if doors[i].count_ones() > 1 {
+            PATH
+        } else {
+            EMPTY
+        };
         nf[i] = 0;
         let loss = base - score(&nb, &nf, goal);
         if loss > best.map_or(0.5, |x| x.0) {

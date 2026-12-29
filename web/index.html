@@ -176,17 +176,19 @@ const change=f=>{hist.push(JSON.stringify(st));if(hist.length>60)hist.shift();de
 function chips(el,list,on){$(el).innerHTML=list.map(([k,n,p,t])=>`<button data-k="${k}" title="${t||n}" ${p===undefined?'':`aria-pressed="${p}"`}>${n}</button>`).join('');$(el).onclick=e=>{const b=e.target.closest('button');if(b)on(b.dataset.k)}}
 const tile=(k,p,name)=>[k,card(k,name),p,name||full(k)];
 // 棋盘上盖一层：能走通的两格之间画桥；刷图时再画走法。81 是入口，82 是女王
-const xy=i=>i===81?[4.5,10.4]:i===82?[4.5,.6]:[i%9+.5,(i/9|0)+1.5];
-function overlay({D,R},walk){
-  let ok='',far='';
+const xy=i=>i===81?[4.5,10.5]:i===82?[4.5,.5]:[i%9+.5,(i/9|0)+1.5];
+function overlay({D,R,K},walk){
+  let ok='',far='';const used=new Set(walk.slice(1).flatMap((b,n)=>[walk[n]+'-'+b,b+'-'+walk[n]])),open=(a,b)=>!used.has(a+'-'+b);
   for(let i=0;i<N;i++){const[x,y]=xy(i),a=D[i];let d='';
-    if(a&2)d+=`M${x+.36} ${y}h.28`;if(a&4)d+=`M${x} ${y+.36}v.28`;if(a&1&&i===4)d+=`M${x} ${y-.36}v-.28`;
+    if(a&2&&open(i,i+1))d+=`M${x+.36} ${y}h.28`;if(a&4&&open(i,i===FOYER?81:i+9))d+=`M${x} ${y+.36}v.28`;if(a&1&&i===4&&open(4,82))d+=`M${x} ${y-.36}v-.28`;
     if(R[i])ok+=d;else far+=d}
   let line='',tips='';
+  const room=i=>!road(K[i]); // 房间里不画线，免得盖住图标
   walk.slice(1).forEach((b,n)=>{ // 靠右走，去和回就分成两条线
-    const[p,q]=xy(walk[n]),[u,v]=xy(b),L=Math.hypot(u-p,v-q),dx=(u-p)/L,dy=(v-q)/L,ox=-dy*.13,oy=dx*.13,mx=(p+u)/2+ox,my=(q+v)/2+oy;
-    line+=`${n?'L':'M'}${p+ox} ${q+oy}L${u+ox} ${v+oy}`;
-    tips+=`M${mx+dx*.15} ${my+dy*.15}L${mx-dx*.1-dy*.13} ${my-dy*.1+dx*.13}L${mx-dx*.1+dy*.13} ${my-dy*.1-dx*.13}Z`});
+    const a=walk[n],[p,q]=xy(a),[u,v]=xy(b),dx=Math.sign(u-p),dy=Math.sign(v-q),ox=-dy*.14,oy=dx*.14,s=room(a)?.34:0,e=room(b)?.66:1,m=(s+e)/2,
+      at=k=>`${p+dx*k+ox} ${q+dy*k+oy}`,wing=k=>`${p+dx*(m-.12)+ox-dy*k} ${q+dy*(m-.12)+oy+dx*k}`;
+    line+=`${n&&!room(a)?'L':'M'}${at(s)}L${at(e)}`;
+    tips+=`M${at(m+.16)}L${wing(.14)}L${wing(-.14)}Z`});
   return`<svg id="links" viewBox="0 0 9 11" preserveAspectRatio="none" aria-hidden="true"><path class="edge" d="${ok+far}"/><path class="cut" d="${far}"/><path class="link" d="${ok}"/>${line?`<path class="edge" d="${line}"/><path class="walk" d="${line}"/><path class="tips" d="${tips}"/>`:''}</svg>`}
 // 走法只在刷图时显示，动手标坍塌后就收起来
 function trip(){
@@ -202,7 +204,7 @@ function notes(B,A){ // 这趟要留意的奖励房和首领
   return o.length?`<p><b>这趟进去：</b>${o.join('；')}。</p>`:''}
 const fell=i=>st.phase==='run'&&st.old.B[i]!==st.B[i];
 function render(){
-  const P=plans[pi],run=st.phase==='run',B=P?P.B:st.B,F=P?P.F:st.F,{K,t,R,D}=analyse(B,F),no={},go=trip(),A=go?go.A:{D,R};
+  const P=plans[pi],run=st.phase==='run',B=P?P.B:st.B,F=P?P.F:st.F,{K,t,R,D}=analyse(B,F),no={},go=trip(),A=go?go.A:{D,R,K};
   if(P)P.steps.forEach((s,n)=>no[s.i]=(no[s.i]?no[s.i]+'·':'')+(n+1));
   go?.stops.forEach((i,n)=>no[i]=n+1);
   document.body.dataset.phase=run?'run':P?'place':'plan';
