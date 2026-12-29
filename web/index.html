@@ -37,6 +37,7 @@ li span{display:block;color:var(--dim);font-size:14px}
 #info{background:var(--deep);border-radius:8px;padding:10px 12px;margin-top:10px;max-width:640px;min-height:64px}
 textarea{width:100%;font:16px/1.4 monospace;background:var(--deep);color:var(--ink);border:1px solid #8a4a4c;border-radius:8px;padding:8px;margin:8px 0}
 summary{min-height:44px;line-height:44px;cursor:pointer}
+@media(max-width:560px){#board .new small{display:inline}#board .new span{display:none}#board .new i{position:static;display:inline-block;font:700 13px/15px system-ui;width:auto;min-width:15px;padding:0 3px;margin-left:2px}#board .new{white-space:normal}}
 @media(min-width:900px){main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:36px}#left{position:sticky;top:16px;align-self:start}}
 </style></head><body>
 <main>
@@ -123,7 +124,7 @@ function render(){
   if(P)P.steps.forEach((s,n)=>no[s.i]=(no[s.i]?no[s.i]+'·':'')+(n+1));
   $('board').innerHTML=B.map((b,i)=>{const k=K[i],d=T[k];
     const nm=i===ENT?'入口':k?d[1]:'';
-    return`<button data-i="${i}" class="${[k&&k!=='blocked'&&!R[i]?'far':'',no[i]?'new':'',sel===i?'sel':'',k==='blocked'?'x':''].join(' ')}" ${k?`style="background:${d[3]}"`:''} aria-label="${pos(i)}：${i===ENT?'入口':k?d[2]+(t[i]?' '+t[i]+' 级':''):'空'}">${nm}${t[i]&&k!=='vault'?`<small>${t[i]}级</small>`:''}${no[i]?`<i>${no[i]}</i>`:''}</button>`}).join('');
+    return`<button data-i="${i}" class="${[k&&k!=='blocked'&&!R[i]?'far':'',no[i]?'new':'',sel===i?'sel':'',k==='blocked'?'x':''].join(' ')}" ${k?`style="background:${d[3]}"`:''} aria-label="${pos(i)}：${i===ENT?'入口':k?d[2]+(t[i]?' '+t[i]+' 级':''):'空'}">${nm}${t[i]&&k!=='vault'?`<small>${t[i]}<span>级</span></small>`:''}${no[i]?`<i>${no[i]}</i>`:''}</button>`}).join('');
   chips('brush',[...PIECES.map(k=>[k,k==='blocked'?'放不了':T[k][2],T[k][3],st.brush===k]),['','擦除','transparent',st.brush==='']],k=>{st.brush=k;sel=-1;save();render()});
   chips('hand',[...st.hand.map((c,i)=>[i,T[c][2]+' ×',T[c][3]]),...Array.from({length:st.ups},(_,i)=>['u'+i,'升级纹章 ×','#3fe0b0'])],k=>change(()=>k[0]==='u'?st.ups--:st.hand.splice(+k,1)));
   if(!st.hand.length&&!st.ups)$('hand').innerHTML='<span class="dim">还没选卡，从下面点。</span>';
