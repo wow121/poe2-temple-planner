@@ -384,6 +384,7 @@ $('main').onclick=()=>{
 try{const s=JSON.parse(localStorage.getItem(KEY));if(valid(s)){const{ups=0,...o}=s;st={...fresh(),...o,med:s.med||Array(ups).fill('up')};demo=false}
   else{const v=JSON.parse(localStorage.getItem('temple-v1')); // 旧版存档：女王占过一格，通路没有形状
     if(v&&arr(v.B)){const o={...fresh(),B:v.B.map(x=>x==='atziri'?'':x),F:v.F,goal:v.goal,hand:v.hand.filter(c=>c!=='path')};if(valid(o)){st=o;demo=false}}}}catch{}
-try{const r=await fetch('temple.wasm');if(!r.ok)throw 0;wasm=(await WebAssembly.instantiate(await r.arrayBuffer())).instance.exports;render();if(demo)$('main').click()}
+// 不加这个，更新后 10 分钟内刷新拿到的还是旧求解器
+try{const r=await fetch('temple.wasm',{cache:'no-cache'});if(!r.ok)throw 0;wasm=(await WebAssembly.instantiate(await r.arrayBuffer())).instance.exports;render();if(demo)$('main').click()}
 catch(e){console.error(e);$('info').textContent='求解器没加载成功，请刷新页面。'}
 </script></body></html>
