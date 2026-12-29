@@ -18,6 +18,7 @@ const main = page.locator('#main');
 const shot = name => page.screenshot({path: `shots/${name}.png`, fullPage: true});
 const center = async t => { const b = await page.locator(t).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
 const drag = async (from, to) => {
+  await page.locator(from).scrollIntoViewIfNeeded();
   await page.mouse.move(...await center(from));
   await page.mouse.down();
   await page.mouse.move(...(Array.isArray(to) ? to : await center(to)), {steps: 5});

@@ -32,6 +32,6 @@ fn access_chamber_belongs_beside_the_way_to_the_queen() {
     let s = spots(&trunk(), &AUTO, ACCESS);
     // 贴着还没铺的那三格，顺路就能进。
     assert_eq!((s[12], s[14]), (3, 3));
-    assert_eq!(s.iter().filter(|&&x| x > 0).min(), Some(&3));
+    assert_eq!(s[ATZIRI_CELL], 2, "放在女王门口，穿过它就到");
     assert_eq!(s[71], 3 + 3, "离得远要另修一条");
 }
