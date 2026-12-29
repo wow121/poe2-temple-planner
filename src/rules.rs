@@ -72,7 +72,9 @@ fn exits(code: u8) -> u8 {
 }
 
 pub fn is_valid(code: u8) -> bool {
-    code <= BLOCKED || (CURRENCY..=RUNE).contains(&code) || (is_path(code) && exits(code).count_ones() >= 2)
+    code <= BLOCKED
+        || (CURRENCY..=RUNE).contains(&code)
+        || (is_path(code) && exits(code).count_ones() >= 2)
 }
 
 /// 能作为手牌打出的卡。

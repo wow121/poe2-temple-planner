@@ -34,23 +34,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: 编译 WebAssembly
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: 编译 WebAssembly，同时安装浏览器
         run: |
+          (npm install --no-save --no-package-lock playwright@1.66.1 &&
+            npx playwright install --with-deps --only-shell chromium &&
+            sudo apt-get install -y fonts-noto-cjk) > browser.log 2>&1 &
+          browser=$!
           rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
           rustup default stable
           cargo build --release --lib --target wasm32-unknown-unknown
           cp target/wasm32-unknown-unknown/release/temple_solver.wasm web/temple.wasm
           ls -l web
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
+          wait $browser || { cat browser.log; exit 1; }
       - name: 浏览器冒烟测试
         run: |
-          npm install --no-save --no-package-lock playwright@1.66.1
-          npx playwright install --with-deps --only-shell chromium
-          sudo apt-get install -y fonts-noto-cjk
-          python3 -m http.server 8000 -d web &
-          sleep 2
+          python3 -m http.server 8000 -d web > /dev/null 2>&1 &
+          sleep 1
           node tests/smoke.mjs
       - uses: actions/upload-artifact@v7
         if: always()

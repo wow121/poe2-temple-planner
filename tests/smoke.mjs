@@ -23,6 +23,12 @@ const drag = async (from, to) => {
   await page.mouse.up();
 };
 
+const load = async code => {
+  await page.evaluate(() => { document.querySelector('details').open = true; });
+  await page.fill('#code', code);
+  await page.click('#load');
+};
+
 // 示例直接给出摆法；方向和游戏一致：入口左下，女王右上
 await page.goto(url);
 await page.waitForSelector('#out li');
@@ -64,8 +70,7 @@ assert.equal(await page.locator('#hand button').count(), 0, '新一轮手牌是�
 const code = await page.inputValue('#code');
 
 // 杀建筑师 → 放奖励房 → 下一轮把路接过去
-await page.fill('#code', '.........\n.........\n....A....\n....│....\n....│....\n....│....\n....│....\n....│....\n....│....\n手牌 ──g');
-await page.click('#load');
+await load('.........\n.........\n....A....\n....│....\n....│....\n....│....\n....│....\n....│....\n....│....\n手牌 ──g');
 await main.click();
 await page.waitForSelector('#out li');
 assert.match(await page.locator('#out').innerText(), /能打建筑师/);
@@ -88,8 +93,7 @@ await page.click('#undo');
 assert.match(await text(9), /通货/, '撤销能找回');
 await main.click();
 assert.match(await text(9), /通货/, '没连上的奖励房留到下一轮');
-await page.fill('#code', '.........\n.........\n.........\n.........\n.........\n.........\n....│....\n....│.1..\n....│....\n手牌 ─');
-await page.click('#load');
+await load('.........\n.........\n.........\n.........\n.........\n.........\n....│....\n....│.1..\n....│....\n手牌 ─');
 await main.click();
 await page.waitForSelector('#out li');
 assert.match(await page.locator('#out').innerText(), /连通琪莎拉的宝库[\s\S]*拿奖励，离开就塌/);
@@ -138,15 +142,11 @@ await cell(68).click();
 assert.match(await page.locator('#info').innerText(), /牺牲祭坛/, '拖动后点击照常');
 
 // 存档码：坏的报错；自己的能读回；旧格式能读，并提示通路要重选
-await page.click('details summary >> nth=0');
-await page.fill('#code', '乱写');
-await page.click('#load');
+await load('乱写');
 assert.match(await page.locator('#msg').innerText(), /读不了/);
-await page.fill('#code', code);
-await page.click('#load');
+await load(code);
 assert.equal(await page.inputValue('#code'), code);
-await page.fill('#code', '....Z....\n.........\n.........\n.........\n.........\n...ppg...\n....ppg..\n...gp....\n....E....\n手牌 pptslw');
-await page.click('#load');
+await load('....Z....\n.........\n.........\n.........\n.........\n...ppg...\n....ppg..\n...gp....\n....E....\n手牌 pptslw');
 assert.match(await page.locator('#msg').innerText(), /2 张旧格式的通路/);
 assert.equal(await page.locator('#hand button').count(), 4);
 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '没有横向滚动');
