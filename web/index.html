@@ -25,6 +25,9 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--jade);outlin
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button,.act{min-height:44px;padding:4px 12px;border-radius:8px;background:var(--cell);font-size:15px}
 .chips button{border-left:8px solid var(--c,var(--cell))}
+#ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-50%);padding:8px 14px;border-radius:8px;background:var(--ink);color:var(--dark);font-weight:600}
+.dragging,.dragging *{cursor:grabbing!important;user-select:none}
+#board .over,#hand.over{outline:3px solid var(--jade);z-index:3}
 .chips [aria-pressed=true]{background:var(--ink);color:var(--dark)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .go{background:var(--jade);color:var(--dark);font-weight:700;font-size:18px;min-height:52px;padding:0 28px;border-radius:8px}
@@ -49,8 +52,8 @@ summary{min-height:44px;line-height:44px;cursor:pointer}
 <div class="row"><button class="act" id="undo">撤销</button><button class="act" id="clear">清空棋盘</button><button class="act" id="demo">载入示例</button></div>
 </div>
 <div>
-<section><h2>现有房间：选一种，再点棋盘</h2><div class="chips" id="brush"></div></section>
-<section><h2>手上的卡：点一下加一张</h2><div class="chips" id="hand"></div><div class="chips" id="cards"></div></section>
+<section><h2>现有房间：拖到棋盘上，或选中后点格子</h2><div class="chips" id="brush"></div></section>
+<section><h2>手上的卡：拖进框里，或点一下</h2><div class="chips" id="hand"></div><div class="chips" id="cards"></div></section>
 <section><h2>这座神庙的目标</h2><div class="chips" id="goals"></div>
 <div class="row"><button class="go" id="go">算摆法</button></div></section>
 <section id="out" aria-live="polite"></section>
@@ -127,7 +130,7 @@ function render(){
     return`<button data-i="${i}" class="${[k&&k!=='blocked'&&!R[i]?'far':'',no[i]?'new':'',sel===i?'sel':'',k==='blocked'?'x':''].join(' ')}" ${k?`style="background:${d[3]}"`:''} aria-label="${pos(i)}：${i===ENT?'入口':k?d[2]+(t[i]?' '+t[i]+' 级':''):'空'}">${nm}${t[i]&&k!=='vault'?`<small>${t[i]}<span>级</span></small>`:''}${no[i]?`<i>${no[i]}</i>`:''}</button>`}).join('');
   chips('brush',[...PIECES.map(k=>[k,k==='blocked'?'放不了':T[k][2],T[k][3],st.brush===k]),['','擦除','transparent',st.brush==='']],k=>{st.brush=k;sel=-1;save();render()});
   chips('hand',[...st.hand.map((c,i)=>[i,T[c][2]+' ×',T[c][3]]),...Array.from({length:st.ups},(_,i)=>['u'+i,'升级纹章 ×','#3fe0b0'])],k=>change(()=>k[0]==='u'?st.ups--:st.hand.splice(+k,1)));
-  if(!st.hand.length&&!st.ups)$('hand').innerHTML='<span class="dim">还没选卡，从下面点。</span>';
+  if(!st.hand.length&&!st.ups)$('hand').innerHTML='<span class="dim">还没选卡，从下面拖进来或点一下。</span>';
   chips('cards',[...CARDS.map(k=>[k,T[k][2],T[k][3]]),['up','升级纹章','#3fe0b0']],k=>{if(k==='up'){if(st.ups<3)change(()=>st.ups++)}else if(st.hand.length<9)change(()=>st.hand.push(k))});
   chips('goals',Object.entries(GOALS).map(([k,g])=>[k,g,'transparent',st.goal===k]),k=>change(()=>st.goal=k));
   $('undo').disabled=!hist.length;$('go').disabled=!st.hand.length&&!st.ups;
@@ -135,7 +138,7 @@ function render(){
 const HOW={garrison:'挨指挥官、仓库各 +1 级；挨密探变毒蛇亲卫，挨义体变钢肤营区',commander:'挨 2 个护卫间到 2 级，3 个到 3 级',armoury:'挨铁匠、炼金各 +1 级',spymaster:'相邻不加级，击败其他密探才升，请手动设等级',smithy:'挨魔像 +1 级，通电 +1 级',golem:'只靠通电，最多 2 个发电机',generator:'挨奇术、祭坛各 +1 级',synth:'挨外科 +1 级，通电 +1 级',surgeon:'等级跟随旁边的义体研究所',thaum:'等级跟随旁边的祭坛',altar:'用献祭卡升级，请手动设等级；全庙限 1 个',corrupt:'挨奇术、祭坛各 +1 级',alchemy:'挨奇术 +1 级，最多 2 个',vault:'没有等级',legion:'挨仓库 +1 级',steel:'通电 +1 级'};
 function info(B,K,t,R){
   const e=$('info');
-  if(sel<0||!B[sel]){e.innerHTML=`<span class="dim">${plans.length?'绿框是要放的卡，数字是顺序。':demo?'现在是示例棋盘，点“清空棋盘”换成你自己的。':'再点一次已画好的房间，可以改等级。'}变淡的房间从入口走不到。</span>`;return}
+  if(sel<0||!B[sel]){e.innerHTML=`<span class="dim">${plans.length?'绿框是要放的卡，数字是顺序。':demo?'现在是示例棋盘，点“清空棋盘”换成你自己的。':'拖动房间可以挪位置，拖出棋盘就删掉；点一下可以改等级。'}变淡的房间从入口走不到。</span>`;return}
   const k=K[sel];
   e.innerHTML=`<b>${T[k][2]}</b>${t[sel]&&k!=='vault'?`，${t[sel]} 级`:''}，${pos(sel)}${R[sel]?'':'，从入口走不到'}<br><span class="dim">${HOW[k]||''}</span>`+
   (t[sel]&&k!=='vault'?`<div class="chips" style="margin-top:8px">${[0,1,2,3,4].map(v=>`<button data-v="${v}" aria-pressed="${(st.F[sel]||0)===v}">${v?v+' 级':'自动'}</button>`).join('')}</div>`:'')}
@@ -143,9 +146,49 @@ $('info').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;const s=
 $('board').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
   if(plans.length){sel=-1;plans=[];render();return}
   if(i===ENT||i===ATZ)return;
-  if(st.B[i]&&st.B[i]===st.brush){sel=sel===i?-1:i;render();return}
-  if(!st.B[i]&&!st.brush)return;
-  change(()=>{const u={architect:1,access:1,altar:1}[st.brush];if(u)st.B.forEach((x,j)=>{if(x===st.brush){st.B[j]='';st.F[j]=0}});st.B[i]=st.brush;st.F[i]=0})};
+  if(st.B[i]&&st.brush){sel=sel===i?-1:i;render();return}
+  if(st.B[i]||st.brush)change(()=>put(st.brush,i))};
+const UNIQUE=['architect','access','altar'];
+function put(k,i,tier=0){
+  if(UNIQUE.includes(k))st.B.forEach((x,j)=>{if(x===k){st.B[j]='';st.F[j]=0}});
+  st.B[i]=k;st.F[i]=tier}
+
+// 拖动：用指针事件自己做，因为 Firefox 不支持拖动按钮
+let drag=null,dragged=false;
+const zone=e=>{const el=document.elementFromPoint(e.clientX,e.clientY),c=el?.closest('#board [data-i]');
+  if(c)return{el:c,cell:+c.dataset.i};
+  const h=el?.closest('#hand');return h?{el:h,hand:true}:{board:!!el?.closest('#board')}};
+const unmark=()=>document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));
+function endDrag(){unmark();$('ghost')?.remove();document.body.classList.remove('dragging');drag=null}
+addEventListener('pointerdown',e=>{
+  dragged=false;if(e.button||e.pointerType==='touch')return;
+  const b=e.target.closest('#board [data-i],#brush [data-k],#cards [data-k],#hand [data-k]');if(!b)return;
+  const d={x:e.clientX,y:e.clientY,from:b.parentElement.id};
+  if(d.from==='board'){d.at=+b.dataset.i;if(plans.length||d.at===ENT||d.at===ATZ)return;d.k=st.B[d.at]}
+  else if(d.from==='hand'){d.at=b.dataset.k;d.k=d.at[0]==='u'?'up':st.hand[+d.at]}
+  else d.k=b.dataset.k;
+  if(d.k)drag=d});
+addEventListener('pointermove',e=>{
+  if(!drag)return;
+  if(!dragged){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
+    dragged=true;document.body.classList.add('dragging');
+    const g=document.createElement('div');g.id='ghost';g.textContent=drag.k==='up'?'升级纹章':T[drag.k][2];document.body.append(g)}
+  $('ghost').style.left=e.clientX+'px';$('ghost').style.top=e.clientY+'px';
+  unmark();const z=zone(e);if(z.el&&z.cell!==ENT&&z.cell!==ATZ)z.el.classList.add('over')});
+addEventListener('pointerup',e=>{
+  const d=drag;if(!d)return;const z=zone(e);endDrag();if(!dragged)return;
+  const lift=()=>{if(d.from==='board'){st.B[d.at]='';st.F[d.at]=0}else if(d.from==='hand'){if(d.k==='up')st.ups--;else st.hand.splice(+d.at,1)}};
+  if(z.cell!==undefined){
+    if(d.k==='up'||z.cell===ENT||z.cell===ATZ||z.cell===d.at)return;
+    change(()=>{const tier=d.from==='board'?st.F[d.at]:0,old=st.B[z.cell],oldTier=st.F[z.cell];lift();put(d.k,z.cell,tier);
+      if(d.from==='board'&&old){st.B[d.at]=old;st.F[d.at]=oldTier}})}
+  else if(z.hand){
+    if(d.from==='hand')return;
+    if(d.k==='up'){if(st.ups<3)change(()=>st.ups++)}
+    else if(T[d.k][4]&&st.hand.length<9)change(()=>{lift();st.hand.push(d.k)})}
+  else if(!z.board&&(d.from==='board'||d.from==='hand'))change(lift)});
+addEventListener('pointercancel',endDrag);
+addEventListener('click',e=>{if(dragged){dragged=false;e.stopPropagation();e.preventDefault()}},true);
 $('undo').onclick=()=>{if(hist.length){st=JSON.parse(hist.pop());plans=[];sel=-1;render()}};
 $('clear').onclick=()=>change(()=>{st.B=blank();st.F=Array(N).fill(0);st.hand=[];st.ups=0});
 $('demo').onclick=()=>{change(()=>{Object.assign(st,dec(DEMO));st.ups=0});demo=true;render()};
