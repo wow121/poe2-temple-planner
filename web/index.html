@@ -109,7 +109,7 @@ summary{min-height:44px;line-height:44px;cursor:pointer}
 <div class="row"><button class="act" id="load">读入</button><button class="act" id="copy">复制</button><span id="msg" class="dim"></span></div></details>
 <details><summary>规则依据和不确定的地方</summary>
 <p class="dim">房间升级关系来自 1.0 的公开房间数据。摆放规则参考 PoE2 Wiki 和 <a href="https://github.com/ex3ma1/atziri-temple-assistant" style="color:inherit">Atziri Temple Assistant</a> 整理的资料：通路卡不能旋转，至少一个出口要对着已有通路，也不能从房间往外接；发电机要正对通路出口。</p>
-<p class="dim">还不确定的：指挥官要几个护卫间、发电范围（按 3/4/5 步算，电沿相邻通路传）、同一房间旁能接几个同类房间。武罗摩提的纹章放房间是否和普通卡同一套规则也没核实。推荐按目标打分搜出来，不保证绝对最优，也不预测坍塌。游戏里某格放不了时，用“放不了”标上那格再算一次。</p></details>
+<p class="dim">还不确定的：指挥官要几个护卫间、发电范围（按 3/4/5 步算，电沿相邻通路传）、同一房间能接几间同类房间（除炼金接 2 间奇术、指挥官接 3 间护卫，其余按 1 间算，铁匠接魔像已有玩家证实）。武罗摩提的纹章放房间是否和普通卡同一套规则也没核实。推荐按目标打分搜出来，不保证绝对最优，也不预测坍塌。游戏里某格放不了时，用“放不了”标上那格再算一次。</p></details>
 <p class="dim" style="margin-top:14px">玩家自制，与 Grinding Gear Games 无关，游戏图标版权归其所有。<a href="https://github.com/wow121/poe2-temple-planner" style="color:inherit">源代码</a></p>
 </div></main>
 <script type="module">
@@ -257,7 +257,7 @@ function render(){
   $('main').disabled=busy||(!run&&!P&&!st.hand.length&&!st.med.some(c=>c==='up'||medRoom(c)));
   $('back').hidden=!P;$('undo').disabled=!hist.length;
   info(B,K,t,R);if(!P)$('out').innerHTML='';$('code').value=enc();save()}
-const HOW={garrison:'挨指挥官、仓库各 +1 级；挨密探变毒蛇亲卫，挨义体变钢肤营区',commander:'挨 2 个护卫间到 2 级，3 个到 3 级',armoury:'挨铁匠、炼金各 +1 级',spymaster:'相邻不加级，击败其他密探才升，请手动设等级',smithy:'挨魔像 +1 级，通电 +1 级',golem:'只靠通电，最多 2 个发电机',generator:'必须正对通路的出口；挨奇术、祭坛各 +1 级',synth:'挨外科 +1 级，通电 +1 级',surgeon:'等级跟随旁边的义体研究所',thaum:'等级跟随旁边的祭坛',altar:'用献祭卡升级，请手动设等级；全庙限 1 个',corrupt:'挨奇术、祭坛各 +1 级',alchemy:'挨奇术 +1 级，最多 2 个',vault:'只能挨着通路放',access:'要和女王在同一趟都走得到，先进这间再打女王；离开就塌',architect:'打掉他能放奖励房，但会多塌不少，他也会搬家',...Object.fromEntries(REWARD.slice(1).map(k=>[k,'用通路接过去才能拿，离开就塌'])),legion:'挨仓库 +1 级',steel:'通电 +1 级'};
+const HOW={garrison:'挨指挥官、仓库各 +1 级；挨密探变毒蛇亲卫，挨义体变钢肤营区',commander:'挨 2 个护卫间到 2 级，3 个到 3 级',armoury:'挨铁匠、炼金各 +1 级',spymaster:'相邻不加级，击败其他密探才升，请手动设等级',smithy:'挨魔像 +1 级（只能接一间），通电 +1 级',golem:'只靠通电，最多 2 个发电机',generator:'必须正对通路的出口；挨奇术、祭坛各 +1 级',synth:'挨外科 +1 级，通电 +1 级',surgeon:'等级跟随旁边的义体研究所',thaum:'等级跟随旁边的祭坛',altar:'用献祭卡升级，请手动设等级；全庙限 1 个',corrupt:'挨奇术、祭坛各 +1 级',alchemy:'挨奇术 +1 级，最多 2 个',vault:'只能挨着通路放',access:'要和女王在同一趟都走得到，先进这间再打女王；离开就塌',architect:'打掉他能放奖励房，但会多塌不少，他也会搬家',...Object.fromEntries(REWARD.slice(1).map(k=>[k,'用通路接过去才能拿，离开就塌'])),legion:'挨仓库 +1 级',steel:'通电 +1 级'};
 function info(B,K,t,R){
   const e=$('info');
   if(sel<0||!B[sel]||st.phase==='run'){e.innerHTML=`<span class="dim">${st.phase==='run'?(trip()?'箭头是走法，数字是先后。回来后点塌掉的格子，走法会自动收起。':'')+'走得到的奖励房离开时必塌，已自动标好。':plans.length?'绿框是要放的卡，数字是顺序；带锁的房间用防塌纹章。':demo?'现在是示例，点“清空棋盘”换成你自己的。':'拖动可以挪位置，拖出棋盘就删掉；点一下房间可以改等级。'}${st.phase==='run'?'':'两格之间有亮条才走得通；变淡的房间从入口走不到。'}</span>`;return}

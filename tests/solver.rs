@@ -11,6 +11,8 @@ fn board(rows: [&str; 9]) -> Board {
             '│' => path(NORTH | SOUTH),
             '─' => path(EAST | WEST),
             '└' => path(NORTH | EAST),
+            '┌' => path(EAST | SOUTH),
+            '┼' => path(NORTH | EAST | SOUTH | WEST),
             'g' => GARRISON,
             'c' => COMMANDER,
             'a' => ARMOURY,
@@ -27,6 +29,9 @@ fn board(rows: [&str; 9]) -> Board {
             'A' => ARCHITECT,
             'K' => ACCESS,
             '1' => CURRENCY,
+            '2' => LINEAGE,
+            '4' => UNIQUE,
+            '6' => RUNE,
             '5' => TABLET,
             '#' => BLOCKED,
             _ => panic!("未知字母 {ch}"),
@@ -278,4 +283,39 @@ fn upgrade_medallions_are_spent_but_never_stacked() {
     assert_eq!(ups(&one, &floor, 1), 0, "以前升过的不再推荐");
     let two = board([E, E, E, E, E, E, "...gpr...", P, P]);
     assert_eq!(ups(&two, &AUTO, 2), 2, "两间各用一个");
+}
+
+/// 玩家报告：右下的铁匠都已经接着一间工坊，游戏里再放工坊放不下。
+#[test]
+fn a_smithy_takes_only_one_golem_works() {
+    let b = board([
+        ".4....K.5",
+        ".......2.",
+        "..r......",
+        "5.tl┌.A.1",
+        "2...│....",
+        "....┼....",
+        "..6.┼.s..",
+        "....┼sws.",
+        ".6..┼..a.",
+    ]);
+    let golem = legal(&b, GOLEM);
+    assert!(!golem.contains(&61) && !golem.contains(&71), "{golem:?}");
+    let mut hand = vec![GOLEM, SMITHY, GARRISON, path(15), VAULT, ARMOURY];
+    hand.extend([ALCHEMY, VAULT, SPYMASTER, ARMOURY, SYNTH]);
+    for goal in Goal::ALL {
+        for p in solve(&b, &AUTO, &hand, goal, 0, 3) {
+            for i in (0..N).filter(|&i| p.board[i] == SMITHY) {
+                let n = neighbours(i).filter(|&j| p.board[j] == GOLEM).count();
+                assert!(n <= 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn rooms_already_over_the_limit_do_not_block_others() {
+    // 铁匠已经夹在两间工坊中间，旁边照样能放仓库。
+    let b = board([E, E, E, E, E, E, "...wsw...", P, P]);
+    assert!(legal(&b, ARMOURY).contains(&49));
 }

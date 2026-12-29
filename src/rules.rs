@@ -138,35 +138,40 @@ fn linked(a: u8, b: u8, dir: u8) -> bool {
     }
 }
 
-/// 某些房间旁边不能同时接的组合；相同两项表示同类最多一个。
-fn limits(k: u8) -> &'static [(u8, u8)] {
+/// 每种房间最多接几间同类的升级来源，再多就没有门，也放不下。
+fn caps(k: u8) -> &'static [(u8, u8)] {
     match k {
-        GARRISON => &[
-            (SPYMASTER, SPYMASTER),
-            (SPYMASTER, COMMANDER),
-            (ARMOURY, ARMOURY),
-            (SYNTH, SYNTH),
-            (SYNTH, ARMOURY),
-        ],
-        CORRUPT => &[(THAUM, THAUM)],
-        ARMOURY => &[(ALCHEMY, ALCHEMY)],
+        GARRISON => &[(COMMANDER, 1), (ARMOURY, 1), (SPYMASTER, 1), (SYNTH, 1)],
+        COMMANDER => &[(GARRISON, 3)],
+        ARMOURY => &[(SMITHY, 1), (ALCHEMY, 1)],
+        SMITHY => &[(GOLEM, 1)],
+        GENERATOR => &[(THAUM, 1)],
+        SYNTH => &[(SURGEON, 1)],
+        CORRUPT => &[(THAUM, 1)],
+        ALCHEMY => &[(THAUM, 2)],
         _ => &[],
     }
 }
+
+/// 护卫间旁边不能同时有的两种房间。
+const GARRISON_EITHER: [(u8, u8); 2] = [(SPYMASTER, COMMANDER), (SYNTH, ARMOURY)];
 
 fn count(b: &Board, i: usize, k: u8) -> u8 {
     neighbours(i).filter(|&j| b[j] == k).count() as u8
 }
 
+/// `i` 刚放上的房间有没有超限。旁边原本就超限的不算它的账。
 fn conflicts(b: &Board, i: usize) -> bool {
+    let card = b[i];
     std::iter::once(i).chain(neighbours(i)).any(|j| {
-        limits(b[j]).iter().any(|&(x, y)| {
-            if x == y {
-                count(b, j, x) > 1
-            } else {
-                count(b, j, x) > 0 && count(b, j, y) > 0
-            }
-        })
+        let mine = |k: u8| j == i || k == card;
+        caps(b[j])
+            .iter()
+            .any(|&(k, max)| mine(k) && count(b, j, k) > max)
+            || (b[j] == GARRISON
+                && GARRISON_EITHER.iter().any(|&(x, y)| {
+                    (mine(x) || mine(y)) && count(b, j, x) > 0 && count(b, j, y) > 0
+                }))
     })
 }
 
