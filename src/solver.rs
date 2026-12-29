@@ -32,6 +32,25 @@ impl Goal {
         }
     }
 
+    /// 奖励房连通后能拿一次，拿完就塌。通货、萃取的比例参考 2026-12 国际服价格。
+    fn reward(self, k: u8) -> f64 {
+        let base = match k {
+            EXTRACTION => 20.0,
+            CURRENCY => 16.0,
+            LINEAGE => 10.0,
+            UNIQUE => 6.0,
+            RESTRICTED => 4.0,
+            TABLET | RUNE => 2.0,
+            _ => 0.0,
+        };
+        base * match self {
+            Goal::Money => 1.0,
+            Goal::Loot => 0.8,
+            Goal::Atziri => 0.6,
+            Goal::Xp => 0.3,
+        }
+    }
+
     /// 房间词缀每 1% 值多少分。
     fn stat(self, k: u8) -> f64 {
         match (self, k) {
@@ -93,6 +112,8 @@ const BOOST_BY_TIER: [f64; 5] = [0.0, 0.08, 0.15, 0.22, 0.25];
 const ROUTE_WEIGHT: f64 = 14.0;
 /// 其他目标也别把通往建筑师和女王的路堵死。
 const KEEP_ROUTE_WEIGHT: f64 = 0.15;
+/// 烧掉谒见厅相当于多修几格路。
+const WASTED_KEY: f64 = 6.0;
 const PLACED_BONUS: f64 = 0.3;
 
 pub fn score(b: &Board, floor: &Board, goal: Goal) -> f64 {
@@ -141,13 +162,31 @@ pub fn score(b: &Board, floor: &Board, goal: Goal) -> f64 {
         }
     }
     s += slots.min(14) as f64 * 0.12;
-    let gap = |a, z| f64::from(missing_paths(&kinds, a, z));
-    let to_queen = gap(FOYER, ATZIRI);
+    let near = gaps(&kinds, FOYER);
+    for i in 0..N {
+        let v = goal.reward(kinds[i]);
+        if v > 0.0 {
+            // 还没接上的按距离给一部分，引导把路往那边修。
+            s += v * match near[i] {
+                0 => 1.0,
+                g => (0.5 - 0.08 * f64::from(g)).max(0.0),
+            };
+        }
+    }
+    let to_queen = f64::from(near[ATZIRI]);
     let find = |k| b.iter().position(|&x| x == k);
     let d = if let Some(key) = find(ACCESS) {
-        gap(FOYER, key) + to_queen.min(gap(key, ATZIRI))
+        let to_key = f64::from(near[key]);
+        let beyond = f64::from(gaps(&kinds, key)[ATZIRI]);
+        // 谒见厅进得去就会塌；这趟还走不到女王的话，等于白白烧掉。
+        let wasted = if to_key == 0.0 && to_queen > 0.0 {
+            WASTED_KEY
+        } else {
+            0.0
+        };
+        to_key + to_queen.min(beyond) + wasted
     } else if let Some(a) = find(ARCHITECT) {
-        gap(FOYER, a) + 0.3 * to_queen
+        f64::from(near[a]) + 0.3 * to_queen
     } else {
         to_queen
     };

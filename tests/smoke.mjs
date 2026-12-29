@@ -63,6 +63,40 @@ assert.equal(await text(56), '');
 assert.equal(await page.locator('#hand button').count(), 0, '新一轮手牌是空的');
 const code = await page.inputValue('#code');
 
+// 杀建筑师 → 放奖励房 → 下一轮把路接过去
+await page.fill('#code', '.........\n.........\n....A....\n....│....\n....│....\n....│....\n....│....\n....│....\n....│....\n手牌 ──g');
+await page.click('#load');
+await main.click();
+await page.waitForSelector('#out li');
+assert.match(await page.locator('#out').innerText(), /能打建筑师/);
+await main.click();
+assert.ok(await page.locator('#rewards').isHidden());
+await page.click('#killed');
+assert.equal(await text(22), '塌', '建筑师搬走了');
+await page.click('#rewardlist [data-k="currency"]');
+await cell(9).click();
+assert.match(await text(9), /通货/);
+await drag('#rewardlist [data-k="access"]', at(17));
+assert.match(await text(17), /谒见/);
+await drag('#rewardlist [data-k="architect"]', at(20));
+assert.match(await text(20), /建筑/);
+await shot('4-rewards');
+await page.click('#killed');
+assert.match(await text(22), /建筑/, '取消后恢复');
+assert.equal(await text(9), '');
+await page.click('#undo');
+assert.match(await text(9), /通货/, '撤销能找回');
+await main.click();
+assert.match(await text(9), /通货/, '没连上的奖励房留到下一轮');
+await page.fill('#code', '.........\n.........\n.........\n.........\n.........\n.........\n....│....\n....│.1..\n....│....\n手牌 ─');
+await page.click('#load');
+await main.click();
+await page.waitForSelector('#out li');
+assert.match(await page.locator('#out').innerText(), /连通琪莎拉的宝库[\s\S]*拿奖励，离开就塌/);
+await main.click();
+assert.equal(await text(69), '塌', '拿过的奖励房自动标塌');
+await main.click();
+
 // 从空棋盘开始
 await page.click('#clear');
 await page.click('#roads [data-k="│"]');

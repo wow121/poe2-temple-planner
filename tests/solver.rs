@@ -25,6 +25,9 @@ fn board(rows: [&str; 9]) -> Board {
             'r' => CORRUPT,
             'l' => ALCHEMY,
             'A' => ARCHITECT,
+            'K' => ACCESS,
+            '1' => CURRENCY,
+            '5' => TABLET,
             '#' => BLOCKED,
             _ => panic!("未知字母 {ch}"),
         };
@@ -164,6 +167,30 @@ fn paths_are_never_attached_to_a_garrison() {
             }
         }
     }
+}
+
+#[test]
+fn builds_towards_reward_rooms_and_prefers_the_better_one() {
+    // 左右各差一格横路，只有一张，应该接通货那边。
+    let b = board([E, E, E, E, E, E, "..5.p.1..", P, P]);
+    let p = &solve(&b, &AUTO, &[FLAT], Goal::Money, 0, 20)[0];
+    let reach = analyse(&p.board, &p.floor).reach;
+    assert!(reach[60] && !reach[56]);
+}
+
+#[test]
+fn royal_access_is_not_burned_before_the_queen_is_reachable() {
+    // 谒见厅只差一格，女王还差两格：先往女王那边修。
+    let b = board([E, E, "....p.K..", P, P, P, P, P, P]);
+    let p = &solve(&b, &AUTO, &[FLAT, STRAIGHT], Goal::Atziri, 0, 20)[0];
+    assert!(!analyse(&p.board, &p.floor).reach[24]);
+    assert_eq!(p.board[13], STRAIGHT);
+    // 三张都有时一次接通两边。
+    let hand = [FLAT, STRAIGHT, STRAIGHT];
+    let p = &solve(&b, &AUTO, &hand, Goal::Atziri, 0, 20)[0];
+    let kinds = analyse(&p.board, &p.floor).kinds;
+    let near = gaps(&kinds, FOYER);
+    assert_eq!((near[24], near[ATZIRI]), (0, 0));
 }
 
 #[test]

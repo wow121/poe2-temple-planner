@@ -37,7 +37,14 @@ pub const BLOCKED: u8 = 20;
 pub const LEGION: u8 = 21;
 /// 护卫间挨义体研究所变成的钢肤营区。
 pub const STEEL: u8 = 22;
-pub const KINDS: usize = 23;
+/// 杀掉建筑师后能放的奖励房：通货、传承宝石、萃取、传奇、石板、符文。
+pub const CURRENCY: u8 = 23;
+pub const LINEAGE: u8 = 24;
+pub const EXTRACTION: u8 = 25;
+pub const UNIQUE: u8 = 26;
+pub const TABLET: u8 = 27;
+pub const RUNE: u8 = 28;
+pub const KINDS: usize = 29;
 /// 有形状的通路 = SHAPED + 出口掩码。
 const SHAPED: u8 = 32;
 pub const NORTH: u8 = 1;
@@ -65,7 +72,7 @@ fn exits(code: u8) -> u8 {
 }
 
 pub fn is_valid(code: u8) -> bool {
-    code <= BLOCKED || (is_path(code) && exits(code).count_ones() >= 2)
+    code <= BLOCKED || (CURRENCY..=RUNE).contains(&code) || (is_path(code) && exits(code).count_ones() >= 2)
 }
 
 /// 能作为手牌打出的卡。
@@ -327,19 +334,22 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
     }
 }
 
-/// 从 `from` 走到 `to` 还要补几格通路；走不通返回 25。
+/// 从 `from` 走到 `to` 还要补几格通路；走不通返回 `FAR`。
 /// 两端可以是格子，也可以是 `FOYER` 或 `ATZIRI`。
 pub fn missing_paths(kinds: &Board, from: usize, to: usize) -> u32 {
-    const FAR: u32 = 25;
+    gaps(kinds, from)[to]
+}
+
+pub const FAR: u32 = 25;
+
+/// 从 `from` 走到每一格还要补几格通路。
+pub fn gaps(kinds: &Board, from: usize) -> [u32; N + 2] {
     let mut best = [FAR; N + 2];
     best[from] = 0;
     let mut queue = std::collections::VecDeque::from([(from, 0u32)]);
     while let Some((i, d)) = queue.pop_front() {
         if d > best[i] {
             continue;
-        }
-        if i == to {
-            return d;
         }
         // 棋盘外的节点和待补的空格都当四向通路。
         let code = |x: usize| {
@@ -374,5 +384,5 @@ pub fn missing_paths(kinds: &Board, from: usize, to: usize) -> u32 {
             }
         }
     }
-    FAR
+    best
 }
