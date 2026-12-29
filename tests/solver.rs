@@ -97,7 +97,10 @@ fn power_travels_along_paths() {
     assert_eq!(a.tiers[69], 2, "隔两格通路，1 级发电机够得着");
     let a = analyse(&board([E, E, E, E, E, E, E, "..epppps.", P]), &AUTO);
     assert_eq!(a.tiers[70], 1, "隔四格就够不着");
-    let a = analyse(&board([E, E, E, E, E, E, "...es....", "....p....", P]), &AUTO);
+    let a = analyse(
+        &board([E, E, E, E, E, E, "...es....", "....p....", P]),
+        &AUTO,
+    );
     assert_eq!(a.tiers[58], 1, "贴着发电机但没有通路传电");
 }
 
@@ -143,17 +146,7 @@ fn route_goal_closes_the_gap_to_the_architect() {
 /// 玩家实报：旧版把通路接在了护卫间后面，游戏里放不下。
 #[test]
 fn paths_are_never_attached_to_a_garrison() {
-    let b = board([
-        E,
-        E,
-        E,
-        E,
-        E,
-        "...ppg...",
-        "....ppg..",
-        "...gp....",
-        P,
-    ]);
+    let b = board([E, E, E, E, E, "...ppg...", "....ppg..", "...gp....", P]);
     let hand = [STRAIGHT, FLAT, THAUM, SMITHY, ALCHEMY, GOLEM];
     for goal in Goal::ALL {
         for p in solve(&b, &AUTO, &hand, goal, 0, 40) {

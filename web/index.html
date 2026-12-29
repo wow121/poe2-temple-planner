@@ -12,6 +12,8 @@ h1{font:700 34px/1.1 "Noto Serif SC","Source Han Serif SC","Songti SC",SimSun,se
 h2{font-size:18px;margin:0 0 8px}
 p{margin:0 0 10px;max-width:42em}.dim{color:var(--dim);font-size:14px}
 section{margin-bottom:22px}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--jade);outline-offset:1px}
 #wrap{position:relative;aspect-ratio:1;max-width:760px;margin:0 auto}
 #board{position:absolute;left:50%;top:50%;width:63.6%;height:77.8%;transform:translate(-50%,-50%) rotate(45deg);display:grid;grid-template:repeat(11,minmax(0,1fr))/repeat(9,minmax(0,1fr));gap:3px}
 #board button{padding:0;border-radius:4px;background:var(--cell);font-size:14px;font-weight:600;position:relative;color:var(--dark)}
@@ -24,7 +26,7 @@ section{margin-bottom:22px}
 #board i{position:absolute;top:-5px;left:-5px;background:var(--jade);color:var(--dark);font:700 13px/20px system-ui;min-width:20px;padding:0 4px;border-radius:10px;transform:rotate(-45deg);z-index:2}
 #board .lock{left:auto;right:-5px;background:var(--ink)}
 #board .sel{outline:3px solid #fff;z-index:2}
-#board .x,#board .fell .t{color:var(--ink)}
+#board .x,#board .gone .t{color:var(--ink)}
 #board .fell{outline:3px dashed #ff8f86;outline-offset:-3px}
 #board .fell .t{font-size:13px}
 [data-phase=run] .plan,body:not([data-phase=run]) .run,[data-phase=run] #out,[data-phase=place] .plan{display:none}
@@ -151,7 +153,7 @@ function render(){
   document.body.dataset.phase=run?'run':P?'place':'plan';
   $('board').innerHTML='<b class="out" style="grid-area:1/5">女王</b>'+B.map((b,i)=>{
     const k=road(b)?b:K[i],d=T[k],gone=fell(i);
-    return`<button data-i="${i}" style="grid-area:${(i/9|0)+2}/${i%9+1};${k?`background:${d[3]}`:''}" class="${[k&&k!=='blocked'&&!R[i]?'far':'',no[i]?'new':'',sel===i?'sel':'',k==='blocked'?'x':'',gone?'fell':''].join(' ')}" aria-label="第 ${(i/9|0)+1} 行第 ${i%9+1} 列：${k?d[2]+(t[i]?' '+t[i]+' 级':''):'空'}${gone?'，已塌':''}">${b in SHAPE?lines(SHAPE[b]):''}<span class="t">${gone&&!b?'塌':k?d[1]:''}${t[i]&&k!=='vault'?`<small>${t[i]}级</small>`:''}</span>${no[i]?`<i>${no[i]}</i>`:''}${P&&P.lock===i?'<i class="lock">锁</i>':''}</button>`}).join('')+'<b class="out" style="grid-area:11/5">入口</b>';
+    return`<button data-i="${i}" style="grid-area:${(i/9|0)+2}/${i%9+1};${k?`background:${d[3]}`:''}" class="${[k&&k!=='blocked'&&!R[i]?'far':'',no[i]?'new':'',sel===i?'sel':'',k==='blocked'?'x':'',gone?'fell':'',gone&&!b?'gone':''].join(' ')}" aria-label="第 ${(i/9|0)+1} 行第 ${i%9+1} 列：${k?d[2]+(t[i]?' '+t[i]+' 级':''):'空'}${gone?'，已塌':''}">${b in SHAPE?lines(SHAPE[b]):''}<span class="t">${gone&&!b?'塌':k?d[1]:''}${t[i]&&k!=='vault'?`<small>${t[i]}级</small>`:''}</span>${no[i]?`<i>${no[i]}</i>`:''}${P&&P.lock===i?'<i class="lock">锁</i>':''}</button>`}).join('')+'<b class="out" style="grid-area:11/5">入口</b>';
   const pick=k=>{st.brush=k;sel=-1;save();render()},add=k=>{if(st.hand.length<9)change(()=>st.hand.push(k))};
   chips('roads',Object.keys(SHAPE).map(k=>[k,label(k),'transparent',st.brush===k]),pick);
   chips('brush',[...PIECES.map(k=>[k,k==='blocked'?'放不了':T[k][2],T[k][3],st.brush===k]),['path','形状不明的路','#dcbb8a',st.brush==='path'],['','擦除','transparent',st.brush==='']],pick);
@@ -241,7 +243,7 @@ function explain(P){ // 逐步重放，说清每一步带来什么
       else if(b.t[i]!==a.t[i])o.push(`${T[b.K[i]][2]} ${a.t[i]}→${b.t[i]} 级`);
       if(!a.R[i]&&b.R[i]&&!road(B[i]))o.push(`连通${T[b.K[i]][2]}`)}
     if(!b.R[s.i])o.push('暂时从入口走不到');
-    return`<li data-c="${s.i}"><b>${n+1}</b><div><strong>${s.up?`升级纹章用在${T[b.K[s.i]][2]}`:label(s.c)}</strong><span>${o.join('；')||(road(s.c)?'往外开路，给后面的房间留位置':'先占位，等相邻的房间来升级')}</span></div></li>`}).join('')}
+    return`<li data-c="${s.i}"><b>${n+1}</b><div><strong>${s.up?`升级纹章用在${T[b.K[s.i]][2]}`:road(s.c)?'通路 '+label(s.c):label(s.c)}</strong><span>${o.join('；')||(road(s.c)?'往外开路，给后面的房间留位置':'先占位，等相邻的房间来升级')}</span></div></li>`}).join('')}
 function show(){
   const P=plans[pi],w=P.wish;
   render();

@@ -300,7 +300,9 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
     let open = |i: usize| kinds[i] != EMPTY && kinds[i] != BLOCKED && kinds[i] != GENERATOR;
     let mut doors = [0u8; N];
     for i in 0..N {
-        doors[i] = around(i).filter(|&(j, d)| linked(kinds[i], kinds[j], d)).count() as u8
+        doors[i] = around(i)
+            .filter(|&(j, d)| linked(kinds[i], kinds[j], d))
+            .count() as u8
             + u8::from((i == FOYER_CELL || i == ATZIRI_CELL) && open(i));
     }
     let mut reach = [false; N];
@@ -340,7 +342,13 @@ pub fn missing_paths(kinds: &Board, from: usize, to: usize) -> u32 {
             return d;
         }
         // 棋盘外的节点和待补的空格都当四向通路。
-        let code = |x: usize| if x >= N || kinds[x] == EMPTY { PATH } else { kinds[x] };
+        let code = |x: usize| {
+            if x >= N || kinds[x] == EMPTY {
+                PATH
+            } else {
+                kinds[x]
+            }
+        };
         let inside = (i < N).then(|| around(i)).into_iter().flatten();
         let outside = match i {
             FOYER_CELL => Some((FOYER, SOUTH)),

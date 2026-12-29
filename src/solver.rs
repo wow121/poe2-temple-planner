@@ -91,6 +91,8 @@ fn needs_neighbours(k: u8) -> bool {
 const BENCH_BY_TIER: [f64; 5] = [0.0, 1.0, 2.6, 8.0, 8.5];
 const BOOST_BY_TIER: [f64; 5] = [0.0, 0.08, 0.15, 0.22, 0.25];
 const ROUTE_WEIGHT: f64 = 14.0;
+/// 其他目标也别把通往建筑师和女王的路堵死。
+const KEEP_ROUTE_WEIGHT: f64 = 0.15;
 const PLACED_BONUS: f64 = 0.3;
 
 pub fn score(b: &Board, floor: &Board, goal: Goal) -> f64 {
@@ -139,19 +141,21 @@ pub fn score(b: &Board, floor: &Board, goal: Goal) -> f64 {
         }
     }
     s += slots.min(14) as f64 * 0.12;
-    if goal == Goal::Atziri {
-        let gap = |a, z| f64::from(missing_paths(&kinds, a, z));
-        let to_queen = gap(FOYER, ATZIRI);
-        let find = |k| b.iter().position(|&x| x == k);
-        let d = if let Some(key) = find(ACCESS) {
-            gap(FOYER, key) + to_queen.min(gap(key, ATZIRI))
-        } else if let Some(a) = find(ARCHITECT) {
-            gap(FOYER, a) + 0.3 * to_queen
-        } else {
-            to_queen
-        };
-        s -= ROUTE_WEIGHT * d;
-    }
+    let gap = |a, z| f64::from(missing_paths(&kinds, a, z));
+    let to_queen = gap(FOYER, ATZIRI);
+    let find = |k| b.iter().position(|&x| x == k);
+    let d = if let Some(key) = find(ACCESS) {
+        gap(FOYER, key) + to_queen.min(gap(key, ATZIRI))
+    } else if let Some(a) = find(ARCHITECT) {
+        gap(FOYER, a) + 0.3 * to_queen
+    } else {
+        to_queen
+    };
+    s -= d * if goal == Goal::Atziri {
+        ROUTE_WEIGHT
+    } else {
+        KEEP_ROUTE_WEIGHT
+    };
     s
 }
 

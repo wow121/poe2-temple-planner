@@ -29,6 +29,16 @@ await page.waitForSelector('#out li');
 assert.equal(await page.locator('#out li').count(), 6, '示例 6 张卡都有步骤');
 const [gate, queen] = [await center(at(76)), await center(at(4))];
 assert.ok(gate[0] < queen[0] && gate[1] > queen[1]);
+assert.match(await cell(76).evaluate(e => getComputedStyle(e).borderTopWidth), /^0/);
+const ms = await page.evaluate(async () => {
+  document.querySelector('#back').click();
+  const t = performance.now();
+  document.querySelector('#main').click();
+  while (!document.querySelector('#out li')) await new Promise(r => setTimeout(r, 5));
+  return performance.now() - t;
+});
+console.log(`6 张卡求解 ${ms.toFixed(0)} 毫秒`);
+assert.ok(ms < 5000);
 await shot('1-place');
 
 // 放好了 → 标坍塌 → 下一轮
