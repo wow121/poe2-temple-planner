@@ -154,6 +154,7 @@ assert.equal(await page.locator('#hand button').count(), 3);
 await page.click('#meds [data-k="up"]');
 await page.click('#meds [data-k="add"]');
 await page.click('#medrooms [data-k="golem"]');
+assert.ok(await page.locator('#medrooms').isHidden(), '选完房间就收起');
 await page.click('#meds [data-k="reroll"]');
 assert.equal(await page.locator('#bag button').count(), 3);
 assert.match(await page.inputValue('#code'), /纹章 U\+wR/);
