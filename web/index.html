@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>神庙摆卡助手</title>
+<meta name="description" content="流放之路2 瓦尔神庙摆卡求解器：画出现有房间，选手上的卡，算出每张放哪格、先放哪张。">
+<style>
+:root{--bg:#3a0c13;--deep:#26070c;--cell:#4d161d;--ink:#fbeedb;--dim:#dcb9a4;--sand:#dcbb8a;--jade:#3fe0b0;--dark:#1d0609}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);color-scheme:dark;font:16px/1.55 system-ui,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:20px 16px 40px;display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+h1{font:700 34px/1.1 "Noto Serif SC","Source Han Serif SC","Songti SC",SimSun,serif;margin:0 0 6px}
+h2{font-size:18px;margin:0 0 8px}
+p{margin:0 0 10px;max-width:42em}.dim{color:var(--dim);font-size:14px}
+section{margin-bottom:22px}
+#board{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;background:var(--deep);padding:8px;border-radius:10px;max-width:640px}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--jade);outline-offset:1px}
+#board button{aspect-ratio:1;padding:0;border-radius:5px;background:var(--cell);font-size:clamp(13px,2vw,16px);font-weight:600;line-height:1.1;position:relative;color:var(--dark)}
+#board small{display:block;font-size:13px;font-weight:500;line-height:1}
+#board .far{opacity:.5}
+#board .new{outline:3px solid var(--jade);outline-offset:-1px;z-index:1}
+#board .new i{position:absolute;top:-6px;left:-5px;background:var(--jade);color:var(--dark);font:700 13px/18px system-ui;width:18px;border-radius:9px}
+#board .sel{outline:3px solid #fff;z-index:2}
+#board .x{color:var(--dim)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button,.act{min-height:44px;padding:4px 12px;border-radius:8px;background:var(--cell);font-size:15px}
+.chips button{border-left:8px solid var(--c,var(--cell))}
+.chips [aria-pressed=true]{background:var(--ink);color:var(--dark)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.go{background:var(--jade);color:var(--dark);font-weight:700;font-size:18px;min-height:52px;padding:0 28px;border-radius:8px}
+.act:disabled,.go:disabled{opacity:.45;cursor:default}
+#hand{min-height:52px;background:var(--deep);border-radius:8px;padding:4px 8px;margin-bottom:10px;align-items:center}
+ol{margin:8px 0;padding:0;list-style:none}
+li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid #6b2a31}
+li b:first-child{background:var(--jade);color:var(--dark);border-radius:14px;height:28px;text-align:center;line-height:28px}
+li span{display:block;color:var(--dim);font-size:14px}
+#info{background:var(--deep);border-radius:8px;padding:10px 12px;margin-top:10px;max-width:640px;min-height:64px}
+textarea{width:100%;font:16px/1.4 monospace;background:var(--deep);color:var(--ink);border:1px solid #8a4a4c;border-radius:8px;padding:8px;margin:8px 0}
+summary{min-height:44px;line-height:44px;cursor:pointer}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:36px}#left{position:sticky;top:16px;align-self:start}}
+</style></head><body>
+<main>
+<div id="left">
+<h1>神庙摆卡助手</h1>
+<p>画出现有房间，选手上的卡，它告诉你每张放哪、先放哪张。</p>
+<div id="board" role="group" aria-label="神庙棋盘"></div>
+<div id="info" aria-live="polite"></div>
+<div class="row"><button class="act" id="undo">撤销</button><button class="act" id="clear">清空棋盘</button><button class="act" id="demo">载入示例</button></div>
+</div>
+<div>
+<section><h2>现有房间：选一种，再点棋盘</h2><div class="chips" id="brush"></div></section>
+<section><h2>手上的卡：点一下加一张</h2><div class="chips" id="hand"></div><div class="chips" id="cards"></div></section>
+<section><h2>这座神庙的目标</h2><div class="chips" id="goals"></div>
+<div class="row"><button class="go" id="go">算摆法</button></div></section>
+<section id="out" aria-live="polite"></section>
+<details><summary>存档码（换设备或分享给别人）</summary>
+<label for="code" class="dim">9 行 9 列，一字一格。粘贴后点“读入”。</label>
+<textarea id="code" rows="10" spellcheck="false"></textarea>
+<div class="row"><button class="act" id="load">读入</button><button class="act" id="copy">复制</button><span id="msg" class="dim"></span></div></details>
+<details><summary>规则依据和不确定的地方</summary>
+<p class="dim">房间升级关系来自 1.0 的公开房间数据。以下是玩家实测或本工具的假设：指挥官要 2 个护卫间到 2 级、3 个到 3 级；发电范围按直线格数算，1/2/3 级为 3/4/5 格；护卫间同类连接上限沿用 0.4 时期的规则；建筑师、谒见厅、女王只算能从通路进入。</p>
+<p class="dim">推荐是按目标打分搜出来的，不保证是数学上的最优解，也不预测坍塌。游戏里某格放不了时，用“放不了”标上那格再算一次。</p></details>
+<p class="dim" style="margin-top:14px">玩家自制，与 Grinding Gear Games 无关。<a href="https://github.com/wow121/poe2-temple-planner" style="color:inherit">源代码</a></p>
+</div></main>
+<script type="module">
+const T={ // id:[码,短名,全名,颜色,是否可作手牌]
+path:['p','路','通路','#dcbb8a',1],
+garrison:['g','护卫','护卫间','#e58f6a',1],commander:['c','指挥','指挥官密室','#e58f6a',1],armoury:['a','仓库','仓库（军械库）','#e58f6a',1],spymaster:['y','密探','密探书房','#e58f6a',1],
+smithy:['s','铁匠','青铜工坊（铁匠）','#f0b34a',1],golem:['w','魔像','工坊（魔像）','#f0b34a',1],generator:['e','发电','动力核心（发电机）','#7cc6ee',1],
+synth:['f','义体','义体研究所','#ee9fb8',1],surgeon:['u','外科','外科病房','#ee9fb8',1],
+thaum:['t','奇术','奇术实验室','#b9a2f0',1],altar:['b','祭坛','牺牲祭坛','#ff6b62',1],corrupt:['r','腐化','猩红大厅（腐化）','#ff6b62',1],alchemy:['l','炼金','灵魂熔炉（炼金）','#b9a2f0',1],
+vault:['v','宝库','封印宝库','#fff0b8',1],
+architect:['A','建筑','建筑师殿堂','#fff',0],access:['K','谒见','皇家谒见厅','#fff',0],restricted:['x','秘藏','其他秘藏房间','#fff0b8',0],
+atziri:['Z','女王','阿兹里的殿堂','#fff',0],blocked:['#','✕','放不了的格子','#26070c',0],
+legion:['','亲卫','毒蛇亲卫','#e58f6a',0],steel:['','钢肤','钢肤营区','#e58f6a',0]};
+const N=81,ENT=76,ATZ=4;
+const GOALS={money:'赚通货',atziri:'冲阿兹里',loot:'刷怪爆装',xp:'练级'};
+// Rust 求解器（src/wasm.rs）的接口，编号按 T 的顺序从 1 开始，0 是空格
+const NAMES=['',...Object.keys(T)],ID=Object.fromEntries(NAMES.map((k,i)=>[k,i]));
+let wasm;
+const input=(B,F,goal='money',ups=0,hand=[])=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).set([...B.map(k=>ID[k]),...F,Object.keys(GOALS).indexOf(goal),ups,hand.length,...hand.map(k=>ID[k])]);
+const output=()=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).slice();
+function analyse(B,F){input(B,F);wasm.analyse_board();const o=output();return{K:[...o.slice(0,N)].map(x=>NAMES[x]),t:[...o.slice(N,2*N)],R:[...o.slice(2*N,3*N)]}}
+function solve(B,F,hand,goal,ups){
+  input(B,F,goal,ups,hand);wasm.solve_board();
+  const o=output();let p=0;const take=n=>[...o.slice(p,p+=n)],pairs=()=>{const n=o[p++];return Array.from({length:n},()=>take(2))};
+  return Array.from({length:o[p++]},()=>({B:take(N).map(x=>NAMES[x]),F:take(N),left:take(o[p++]).map(x=>NAMES[x]),
+    steps:pairs().map(([c,i])=>c===255?{up:1,i}:{c:NAMES[c],i}),lock:o[p++],wish:pairs().map(([c,i])=>({c:NAMES[c],i}))}))}
+const $=i=>document.getElementById(i),KEY='temple-v1',PIECES=Object.keys(T).filter(k=>T[k][0]&&k!=='atziri'),CARDS=PIECES.filter(k=>T[k][4]);
+const CODE=Object.fromEntries(PIECES.map(k=>[T[k][0],k]));
+const pos=i=>`第 ${(i/9|0)+1} 行第 ${i%9+1} 列`;
+const enc=()=>{let s='';for(let i=0;i<N;i++)s+=(i===ENT?'E':i===ATZ?'Z':st.B[i]?T[st.B[i]][0]:'.')+(i%9===8?'\n':'');
+  const f=st.F.map((v,i)=>v?i+':'+v:'').filter(Boolean).join(' ');return s+(f?'等级 '+f+'\n':'')+(st.hand.length?'手牌 '+st.hand.map(c=>T[c][0]).join('')+'\n':'')};
+function dec(txt){
+  const L=txt.trim().split(/\n/).map(x=>x.trim()).filter(Boolean);
+  if(L.length<9||L.slice(0,9).some(r=>[...r].length!==9))throw 0;
+  const B=blank(),F=Array(N).fill(0);let hand=[];
+  [...L.slice(0,9).join('')].forEach((ch,i)=>{if(i===ENT||i===ATZ||ch==='.')return;if(!CODE[ch])throw 0;B[i]=CODE[ch]});
+  for(const l of L.slice(9)){
+    if(l.startsWith('等级'))for(const m of l.matchAll(/(\d+):([1-4])/g))if(+m[1]<N)F[+m[1]]=+m[2];
+    if(l.startsWith('手牌'))hand=[...l.slice(2).trim()].map(c=>CODE[c]).filter(c=>c&&T[c][4]).slice(0,9)}
+  return{B,F,hand}}
+const blank=()=>{const B=Array(N).fill('');B[ENT]='path';B[ATZ]='atziri';return B};
+const DEMO=`....Z....
+.........
+....A....
+.........
+.........
+....pt...
+..gcpb...
+...gps...
+....E....
+手牌 rtlwep`;
+let st={B:blank(),F:Array(N).fill(0),hand:[],goal:'money',ups:0,brush:'path'},hist=[],plans=[],pi=0,sel=-1;
+Object.assign(st,dec(DEMO));let demo=true;
+const valid=s=>s&&Array.isArray(s.B)&&s.B.length===N&&s.B.every(x=>x===''||T[x])&&Array.isArray(s.F)&&s.F.length===N&&Array.isArray(s.hand)&&s.hand.every(c=>T[c]&&T[c][4])&&GOALS[s.goal];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}};
+const push=()=>{hist.push(JSON.stringify(st));if(hist.length>60)hist.shift();demo=false};
+const change=f=>{push();f();plans=[];sel=-1;render()};
+function chips(el,list,on){$(el).innerHTML=list.map(([k,n,c,p])=>`<button data-k="${k}" ${p===undefined?'':`aria-pressed="${p}"`} style="--c:${c}">${n}</button>`).join('');$(el).onclick=e=>{const b=e.target.closest('button');if(b)on(b.dataset.k)}}
+function render(){
+  const P=plans[pi],B=P?P.B:st.B,F=P?P.F:st.F,{K,t,R}=analyse(B,F),no={};
+  if(P)P.steps.forEach((s,n)=>no[s.i]=(no[s.i]?no[s.i]+'·':'')+(n+1));
+  $('board').innerHTML=B.map((b,i)=>{const k=K[i],d=T[k];
+    const nm=i===ENT?'入口':k?d[1]:'';
+    return`<button data-i="${i}" class="${[k&&k!=='blocked'&&!R[i]?'far':'',no[i]?'new':'',sel===i?'sel':'',k==='blocked'?'x':''].join(' ')}" ${k?`style="background:${d[3]}"`:''} aria-label="${pos(i)}：${i===ENT?'入口':k?d[2]+(t[i]?' '+t[i]+' 级':''):'空'}">${nm}${t[i]&&k!=='vault'?`<small>${t[i]}级</small>`:''}${no[i]?`<i>${no[i]}</i>`:''}</button>`}).join('');
+  chips('brush',[...PIECES.map(k=>[k,k==='blocked'?'放不了':T[k][2],T[k][3],st.brush===k]),['','擦除','transparent',st.brush==='']],k=>{st.brush=k;sel=-1;save();render()});
+  chips('hand',[...st.hand.map((c,i)=>[i,T[c][2]+' ×',T[c][3]]),...Array.from({length:st.ups},(_,i)=>['u'+i,'升级纹章 ×','#3fe0b0'])],k=>change(()=>k[0]==='u'?st.ups--:st.hand.splice(+k,1)));
+  if(!st.hand.length&&!st.ups)$('hand').innerHTML='<span class="dim">还没选卡，从下面点。</span>';
+  chips('cards',[...CARDS.map(k=>[k,T[k][2],T[k][3]]),['up','升级纹章','#3fe0b0']],k=>{if(k==='up'){if(st.ups<3)change(()=>st.ups++)}else if(st.hand.length<9)change(()=>st.hand.push(k))});
+  chips('goals',Object.entries(GOALS).map(([k,g])=>[k,g,'transparent',st.goal===k]),k=>change(()=>st.goal=k));
+  $('undo').disabled=!hist.length;$('go').disabled=!st.hand.length&&!st.ups;
+  info(B,K,t,R);if(!P)$('out').innerHTML='';$('code').value=enc();save()}
+const HOW={garrison:'挨指挥官、仓库各 +1 级；挨密探变毒蛇亲卫，挨义体变钢肤营区',commander:'挨 2 个护卫间到 2 级，3 个到 3 级',armoury:'挨铁匠、炼金各 +1 级',spymaster:'相邻不加级，击败其他密探才升，请手动设等级',smithy:'挨魔像 +1 级，通电 +1 级',golem:'只靠通电，最多 2 个发电机',generator:'挨奇术、祭坛各 +1 级',synth:'挨外科 +1 级，通电 +1 级',surgeon:'等级跟随旁边的义体研究所',thaum:'等级跟随旁边的祭坛',altar:'用献祭卡升级，请手动设等级；全庙限 1 个',corrupt:'挨奇术、祭坛各 +1 级',alchemy:'挨奇术 +1 级，最多 2 个',vault:'没有等级',legion:'挨仓库 +1 级',steel:'通电 +1 级'};
+function info(B,K,t,R){
+  const e=$('info');
+  if(sel<0||!B[sel]){e.innerHTML=`<span class="dim">${plans.length?'绿框是要放的卡，数字是顺序。':demo?'现在是示例棋盘，点“清空棋盘”换成你自己的。':'再点一次已画好的房间，可以改等级。'}变淡的房间从入口走不到。</span>`;return}
+  const k=K[sel];
+  e.innerHTML=`<b>${T[k][2]}</b>${t[sel]&&k!=='vault'?`，${t[sel]} 级`:''}，${pos(sel)}${R[sel]?'':'，从入口走不到'}<br><span class="dim">${HOW[k]||''}</span>`+
+  (t[sel]&&k!=='vault'?`<div class="chips" style="margin-top:8px">${[0,1,2,3,4].map(v=>`<button data-v="${v}" aria-pressed="${(st.F[sel]||0)===v}">${v?v+' 级':'自动'}</button>`).join('')}</div>`:'')}
+$('info').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;const s=sel;change(()=>st.F[s]=+b.dataset.v);sel=s;render()};
+$('board').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
+  if(plans.length){sel=-1;plans=[];render();return}
+  if(i===ENT||i===ATZ)return;
+  if(st.B[i]&&st.B[i]===st.brush){sel=sel===i?-1:i;render();return}
+  if(!st.B[i]&&!st.brush)return;
+  change(()=>{const u={architect:1,access:1,altar:1}[st.brush];if(u)st.B.forEach((x,j)=>{if(x===st.brush){st.B[j]='';st.F[j]=0}});st.B[i]=st.brush;st.F[i]=0})};
+$('undo').onclick=()=>{if(hist.length){st=JSON.parse(hist.pop());plans=[];sel=-1;render()}};
+$('clear').onclick=()=>change(()=>{st.B=blank();st.F=Array(N).fill(0);st.hand=[];st.ups=0});
+$('demo').onclick=()=>{change(()=>{Object.assign(st,dec(DEMO));st.ups=0});demo=true;render()};
+$('load').onclick=()=>{try{const d=dec($('code').value);change(()=>Object.assign(st,d));$('msg').textContent='已读入'}catch{$('msg').textContent='读不了：前 9 行每行要正好 9 个字符，且只用存档码里的字母'}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('code').value);$('msg').textContent='已复制'}catch{$('code').select();$('msg').textContent='复制被拦了，已选中，请手动复制'}};
+function explain(P){ // 逐步重放，说清每一步带来什么
+  const B=st.B.slice(),F=st.F.slice();
+  return P.steps.map((s,n)=>{const a=analyse(B,F);
+    if(s.up)F[s.i]=P.F[s.i];else B[s.i]=s.c;
+    const b=analyse(B,F),o=[];
+    for(let i=0;i<N;i++){if(!B[i])continue;
+      if(i===s.i&&!s.up){if(b.t[i]>1)o.push(`自身直接 ${b.t[i]} 级`);if(b.K[i]!==B[i])o.push(`变成${T[b.K[i]][2]}`);continue}
+      if(a.K[i]!==b.K[i])o.push(`${T[a.K[i]][2]}变成${T[b.K[i]][2]}`);
+      else if(b.t[i]!==a.t[i])o.push(`${T[b.K[i]][2]} ${a.t[i]}→${b.t[i]} 级`);
+      if(!a.R[i]&&b.R[i]&&B[i]!=='path')o.push(`连通${T[b.K[i]][2]}`)}
+    if(!b.R[s.i])o.push('暂时从入口走不到');
+    return`<li><b>${n+1}</b><div><strong>${s.up?`升级纹章用在${T[b.K[s.i]][2]}`:T[s.c][2]}</strong>，${pos(s.i)}<span>${o.join('；')||(s.c==='path'?'往外开路，给后面的房间留位置':'先占位，等相邻的房间来升级')}</span></div></li>`}).join('')}
+function show(){
+  const P=plans[pi],left=P.left.map(c=>T[c][2]),w=P.wish,K=analyse(P.B,P.F).K;
+  render();
+  $('out').innerHTML=`<h2>${P.steps.length?'按这个顺序放':'这些卡现在都放不下，或放了反而更差'}</h2>`+
+  (plans.length>1?`<div class="chips" id="tabs">${plans.map((_,i)=>`<button data-p="${i}" aria-pressed="${i===pi}">${i?'备选 '+i:'推荐'}</button>`).join('')}</div>`:'')+
+  `<ol>${explain(P)}</ol>`+
+  (left.length?`<p><b>不放：</b>${left.join('、')}。放不下，或会拖累现有房间。</p>`:'')+
+  (P.lock<N?`<p><b>最该锁：</b>${T[K[P.lock]][2]}（${pos(P.lock)}），塌了损失最大。</p>`:'')+
+  (w.length?`<p><b>下轮想要：</b>${w.map(x=>`${T[x.c][2]}（${pos(x.i)}）`).join('，')}</p>`:'')+
+  `<div class="row"><button class="go" id="apply">已照着放好</button><button class="act" id="back">回去改</button></div><p class="dim" style="margin-top:8px">放好后棋盘会记住。下次开庙前，用“擦除”去掉塌掉的房间就行。</p>`;
+  if($('tabs'))$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){pi=+b.dataset.p;show()}};
+  $('apply').onclick=()=>change(()=>{st.B=P.B.slice();st.F=P.F.slice();st.hand=[];st.ups=0});
+  $('back').onclick=()=>{plans=[];render()}}
+$('go').onclick=()=>{$('go').disabled=true;$('go').textContent='正在算…';setTimeout(()=>{try{plans=solve(st.B,st.F,st.hand,st.goal,st.ups);pi=0;sel=-1;show()}finally{$('go').textContent='算摆法';$('go').disabled=false}},30)};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(valid(s)){st={...st,...s};demo=false}}catch{}
+try{const r=await fetch('temple.wasm');if(!r.ok)throw 0;wasm=(await WebAssembly.instantiate(await r.arrayBuffer())).instance.exports;render();if(demo)$('go').click()}
+catch(e){console.error(e);$('info').textContent='求解器没加载成功，请刷新页面。'}
+</script></body></html>

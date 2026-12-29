@@ -1,0 +1,67 @@
+name: 测试并部署
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: 准备 Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
+          rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - name: 单测和穷举对照
+        run: cargo test --release
+      - name: 编译 WebAssembly
+        run: |
+          cargo build --release --lib --target wasm32-unknown-unknown
+          cp target/wasm32-unknown-unknown/release/temple_solver.wasm web/temple.wasm
+          ls -l web
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: 浏览器冒烟测试
+        run: |
+          npm install --no-save --no-package-lock playwright@1.66.1
+          npx playwright install --with-deps --only-shell chromium
+          sudo apt-get install -y fonts-noto-cjk
+          python3 -m http.server 8000 -d web &
+          sleep 2
+          node tests/smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: web
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

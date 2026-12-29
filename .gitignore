@@ -1,0 +1,4 @@
+/target
+/web/temple.wasm
+node_modules
+/shots

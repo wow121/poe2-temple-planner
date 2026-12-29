@@ -1,0 +1,92 @@
+//! 给网页用的接口：输入输出都走一块固定的字节缓冲区。
+//!
+//! 输入：棋盘 81 + 最低等级 81 + 目标 + 升级纹章数 + 手牌数 + 手牌。
+//! `analyse` 输出：种类 81 + 等级 81 + 可达 81。
+//! `solve` 输出：方案数；每套方案依次是棋盘 81、最低等级 81、
+//! 剩余手牌数和手牌、步数和 (卡, 格)、该锁的格、想要的卡数和 (卡, 格)。
+//! 卡为 255 表示升级纹章，格为 255 表示没有。
+use crate::rules::*;
+use crate::solver::{self, Goal, Step};
+use std::cell::RefCell;
+
+const SIZE: usize = 2048;
+const MAX_HAND: usize = 9;
+const NONE: u8 = 255;
+const BEAM: usize = 40;
+
+thread_local! {
+    static BUF: RefCell<[u8; SIZE]> = const { RefCell::new([0; SIZE]) };
+}
+
+struct Input {
+    board: Board,
+    floor: Board,
+    goal: Goal,
+    upgrades: u8,
+    hand: Vec<u8>,
+}
+
+fn read() -> Input {
+    BUF.with_borrow(|b| {
+        let mut board = [EMPTY; N];
+        let mut floor = [0; N];
+        for i in 0..N {
+            board[i] = if b[i] <= BLOCKED { b[i] } else { EMPTY };
+            floor[i] = b[N + i].min(4);
+        }
+        board[ENTRANCE] = PATH;
+        board[ATZIRI_CELL] = ATZIRI;
+        let n = usize::from(b[2 * N + 2]).min(MAX_HAND);
+        Input {
+            board,
+            floor,
+            goal: Goal::ALL[usize::from(b[2 * N]).min(3)],
+            upgrades: b[2 * N + 1].min(3),
+            hand: b[2 * N + 3..2 * N + 3 + n].to_vec(),
+        }
+    })
+}
+
+fn write(out: &[u8]) {
+    BUF.with_borrow_mut(|b| b[..out.len()].copy_from_slice(out));
+}
+
+#[no_mangle]
+pub extern "C" fn buffer() -> *mut u8 {
+    BUF.with(|b| b.as_ptr().cast())
+}
+
+#[no_mangle]
+pub extern "C" fn analyse_board() {
+    let i = read();
+    let a = analyse(&i.board, &i.floor);
+    let mut out = a.kinds.to_vec();
+    out.extend(a.tiers);
+    out.extend(a.reach.map(u8::from));
+    write(&out);
+}
+
+#[no_mangle]
+pub extern "C" fn solve_board() {
+    let i = read();
+    let plans = solver::solve(&i.board, &i.floor, &i.hand, i.goal, i.upgrades, BEAM);
+    let mut out = vec![plans.len() as u8];
+    for p in &plans {
+        out.extend(p.board);
+        out.extend(p.floor);
+        out.push(p.left.len() as u8);
+        out.extend(&p.left);
+        out.push(p.steps.len() as u8);
+        for s in &p.steps {
+            out.extend(match *s {
+                Step::Place { card, cell } => [card, cell as u8],
+                Step::Upgrade { cell } => [NONE, cell as u8],
+            });
+        }
+        out.push(solver::worth_locking(&p.board, &p.floor, i.goal).map_or(NONE, |c| c as u8));
+        let w = solver::wishes(&p.board, &p.floor, i.goal);
+        out.push(w.len() as u8);
+        out.extend(w.iter().flat_map(|&(k, c)| [k, c as u8]));
+    }
+    write(&out);
+}
