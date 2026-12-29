@@ -31,6 +31,7 @@ python3 -m http.server 8000 -d web
 
 ## 规则来源和不确定的地方
 
+- 纹章效果和译名来自 poe2db；能攒着用，所以只有收益够大时才建议花掉。
 - 摆放规则参考 PoE2 Wiki 和 [Atziri Temple Assistant](https://github.com/ex3ma1/atziri-temple-assistant) 整理的资料：通路卡不能旋转，至少一个出口对着已有通路，不能从房间往外接；发电机要正对通路出口。
 - 还不确定：指挥官要几个护卫间、发电范围怎么数、同一房间旁能接几个同类房间。
 - 不预测坍塌。推荐按打分得出，权重在 `src/solver.rs` 里，可以自己改。

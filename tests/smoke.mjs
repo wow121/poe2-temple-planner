@@ -33,7 +33,7 @@ const load = async code => {
 // 示例直接给出摆法；方向和游戏一致：入口左下，女王右上
 await page.goto(url);
 await page.waitForSelector('#out li');
-assert.equal(await page.locator('#out li').count(), 6, '示例 6 张卡都有步骤');
+assert.equal(await page.locator('#steps li').count(), 6, '示例 6 张卡都有步骤');
 const [gate, queen] = [await center(at(76)), await center(at(4))];
 assert.ok(gate[0] < queen[0] && gate[1] > queen[1]);
 assert.match(await cell(76).evaluate(e => getComputedStyle(e).borderTopWidth), /^0/);
@@ -46,12 +46,15 @@ const ms = await page.evaluate(async () => {
 });
 console.log(`6 张卡求解 ${ms.toFixed(0)} 毫秒`);
 assert.ok(ms < 5000);
+assert.match(await page.locator('#out').innerText(), /开神庙前用纹章\s*[\s\S]*华塔洛蒂的纹章/);
+assert.equal(await page.locator('#board .lock').count(), 1);
 await shot('1-place');
 
 // 放好了 → 标坍塌 → 下一轮
 assert.match(await main.innerText(), /照着放好了/);
 await main.click();
 assert.match(await main.innerText(), /一格没塌/);
+assert.equal(await page.locator('#bag button').count(), 0, '用掉的纹章扣掉了');
 const stops = await page.locator('#route [data-c]').evaluateAll(l => l.map(e => e.dataset.c));
 assert.ok(stops.length >= 10 && new Set(stops).size === stops.length, '每间只列一次');
 assert.equal(await cell(+stops[0]).locator('i').innerText(), '1');
@@ -88,9 +91,9 @@ await page.click('#killed');
 assert.equal(await text(22), '空，已塌', '建筑师搬走了');
 await page.click('#rewardlist [data-k="currency"]');
 const digit = i => cell(i).locator('.t').innerText();
-assert.equal(await digit(33), '1', '隔一格，铺一张路就到');
-assert.ok(await cell(33).evaluate(e => e.classList.contains('best')));
-assert.equal(await digit(32), '', '贴着路的不推荐');
+assert.equal(await digit(69), '1', '隔一格，铺一张路就到');
+assert.ok(await cell(69).evaluate(e => e.classList.contains('best')));
+assert.equal(await digit(68), '', '贴着路的不推荐');
 await shot('7-spots');
 await cell(9).click();
 assert.match(await text(9), /通货/);
@@ -124,6 +127,15 @@ assert.ok(order.indexOf('谒见厅') > 0 && order.indexOf('阿兹里') > order.i
 await shot('6-queen');
 await main.click();
 
+// 一手放不下的牌：建议重掷，点了就清空手牌
+await load('.........\n.........\n.........\n.........\n.........\n.........\n.........\n.........\n....│....\n手牌 eee\n纹章 RS+l');
+await main.click();
+await page.waitForSelector('#reroll');
+await shot('8-medals');
+await page.click('#reroll');
+assert.equal(await page.locator('#hand button').count(), 0);
+assert.equal(await page.locator('#bag button').count(), 2);
+
 // 从空棋盘开始
 await page.click('#clear');
 await page.click('#roads [data-k="│"]');
@@ -138,7 +150,19 @@ await page.click('#cards [data-k="thaum"]');
 await page.click('#cards [data-k="corrupt"]');
 await page.click('#cardroads [data-k="┐"]');
 assert.equal(await page.locator('#hand button').count(), 3);
+await page.click('#meds [data-k="up"]');
+await page.click('#meds [data-k="add"]');
+await page.click('#medrooms [data-k="golem"]');
+await page.click('#meds [data-k="reroll"]');
+assert.equal(await page.locator('#bag button').count(), 3);
+assert.match(await page.inputValue('#code'), /纹章 U\+wR/);
 await shot('3-pick');
+await load(await page.inputValue('#code'));
+assert.equal(await page.locator('#bag button').count(), 3, '存档码带纹章');
+for (const _ of [1, 2, 3]) await page.click('#bag button >> nth=0');
+await page.click('#hand button >> nth=2');
+await page.click('#cardroads [data-k="┐"]');
+
 await main.click();
 await page.waitForSelector('#out li');
 await page.click('#back');

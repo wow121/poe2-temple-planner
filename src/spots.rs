@@ -9,6 +9,9 @@ use crate::rules::*;
 pub fn spots(b: &Board, floor: &Board, room: u8) -> [u8; N] {
     let kinds = analyse(b, floor).kinds;
     let direct = gaps(&kinds, FOYER)[ATZIRI];
+    if room == ACCESS {
+        return access(b, &kinds);
+    }
     let mut out = [0; N];
     for i in (0..N).filter(|&i| b[i] == EMPTY) {
         let mut next = kinds;
@@ -18,12 +21,32 @@ pub fn spots(b: &Board, floor: &Board, room: u8) -> [u8; N] {
         if here == 0 || here == FAR || (queen == FAR && direct != FAR) {
             continue;
         }
-        let cost = if room == ACCESS {
-            here + queen.min(gaps(&next, i)[ATZIRI])
-        } else {
-            here + queen.saturating_sub(direct)
-        };
-        out[i] = cost.min(99) as u8;
+        out[i] = (here + queen.saturating_sub(direct)).min(99) as u8;
+    }
+    out
+}
+
+fn access(b: &Board, kinds: &Board) -> [u8; N] {
+    let mut out = [0; N];
+    for i in (0..N).filter(|&i| b[i] == EMPTY) {
+        let mut next = *kinds;
+        next[i] = ACCESS;
+        let near = gaps(&next, FOYER);
+        if near[i] == 0 {
+            continue;
+        }
+        // 两条路在某格分岔，分岔前的只铺一次。
+        let total = (0..N)
+            .filter(|&v| near[v] < FAR)
+            .map(|v| {
+                let on = gaps(&next, v);
+                near[v] + on[i] + on[ATZIRI]
+            })
+            .min()
+            .unwrap_or(FAR);
+        if total < FAR {
+            out[i] = total as u8;
+        }
     }
     out
 }
