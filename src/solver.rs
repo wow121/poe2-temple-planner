@@ -82,7 +82,10 @@ fn boosts(k: u8) -> &'static [u8] {
 
 /// 要靠相邻房间才能升级的种类，没满级时给它旁边的空位记一点分。
 fn needs_neighbours(k: u8) -> bool {
-    matches!(k, CORRUPT | ALCHEMY | SMITHY | ARMOURY | GARRISON | SYNTH | THAUM | COMMANDER)
+    matches!(
+        k,
+        CORRUPT | ALCHEMY | SMITHY | ARMOURY | GARRISON | SYNTH | THAUM | COMMANDER
+    )
 }
 
 const BENCH_BY_TIER: [f64; 5] = [0.0, 1.0, 2.6, 8.0, 8.5];
@@ -91,7 +94,11 @@ const ROUTE_WEIGHT: f64 = 14.0;
 const PLACED_BONUS: f64 = 0.3;
 
 pub fn score(b: &Board, floor: &Board, goal: Goal) -> f64 {
-    let Analysis { kinds, tiers, reach } = analyse(b, floor);
+    let Analysis {
+        kinds,
+        tiers,
+        reach,
+    } = analyse(b, floor);
     let mut boost = [0.0f64; KINDS];
     for i in 0..N {
         if reach[i] {
@@ -115,8 +122,13 @@ pub fn score(b: &Board, floor: &Board, goal: Goal) -> f64 {
         }
         let ku = k as usize;
         let (bench, stat) = (goal.bench(k), goal.stat(k));
-        let by_tier = if k == VAULT { 5.0 } else { BENCH_BY_TIER[usize::from(tier.min(4))] };
-        s += bench * by_tier * dim[ku] + stat * percent(k, tier) * (1.0 + boost[ku]) * dim[ku] + 0.2;
+        let by_tier = if k == VAULT {
+            5.0
+        } else {
+            BENCH_BY_TIER[usize::from(tier.min(4))]
+        };
+        s +=
+            bench * by_tier * dim[ku] + stat * percent(k, tier) * (1.0 + boost[ku]) * dim[ku] + 0.2;
         dim[ku] *= 0.94;
         if tier < 3 && needs_neighbours(k) {
             let open = neighbours(i).filter(|&j| b[j] == EMPTY).count();
@@ -159,11 +171,24 @@ pub struct Plan {
 ///
 /// 每层按“剩余手牌”分组，各留 `width` 个局面：先放通路的局面当下分低，
 /// 分组后不会被先放房间的挤掉。
-pub fn solve(b: &Board, floor: &Board, hand: &[u8], goal: Goal, upgrades: u8, width: usize) -> Vec<Plan> {
+pub fn solve(
+    b: &Board,
+    floor: &Board,
+    hand: &[u8],
+    goal: Goal,
+    upgrades: u8,
+    width: usize,
+) -> Vec<Plan> {
     let mut left: Vec<u8> = hand.iter().copied().filter(|&c| is_card(c)).collect();
     left.sort_unstable();
     let depth = left.len();
-    let start = Plan { board: *b, floor: *floor, left, steps: vec![], score: score(b, floor, goal) };
+    let start = Plan {
+        board: *b,
+        floor: *floor,
+        left,
+        steps: vec![],
+        score: score(b, floor, goal),
+    };
     let mut layer = vec![start.clone()];
     let mut all = vec![start];
     for d in 1..=depth {
@@ -195,7 +220,16 @@ pub fn solve(b: &Board, floor: &Board, hand: &[u8], goal: Goal, upgrades: u8, wi
                     }
                     let mut steps = p.steps.clone();
                     steps.push(Step::Place { card, cell });
-                    g.insert(at, Plan { board, floor: p.floor, left: rest.clone(), steps, score: s });
+                    g.insert(
+                        at,
+                        Plan {
+                            board,
+                            floor: p.floor,
+                            left: rest.clone(),
+                            steps,
+                            score: s,
+                        },
+                    );
                     g.truncate(width);
                 }
             }
@@ -233,7 +267,11 @@ pub fn solve(b: &Board, floor: &Board, hand: &[u8], goal: Goal, upgrades: u8, wi
 
 /// 同分时按棋盘排，保证每次结果一致（HashMap 的遍历顺序不固定）。
 fn sort_plans(v: &mut [Plan]) {
-    v.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.board.cmp(&b.board)));
+    v.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then_with(|| a.board.cmp(&b.board))
+    });
 }
 
 fn upgrade_best(p: &mut Plan, goal: Goal) -> bool {
@@ -286,7 +324,9 @@ pub fn worth_locking(b: &Board, floor: &Board, goal: Goal) -> Option<usize> {
     let mut best: Option<(f64, usize)> = None;
     for i in (0..N).filter(|&i| is_card(b[i]) && b[i] != PATH) {
         let (mut nb, mut nf) = (*b, *floor);
-        let doors = neighbours(i).filter(|&j| linked(kinds[i], kinds[j])).count();
+        let doors = neighbours(i)
+            .filter(|&j| linked(kinds[i], kinds[j]))
+            .count();
         nb[i] = if doors > 1 { PATH } else { EMPTY };
         nf[i] = 0;
         let loss = base - score(&nb, &nf, goal);

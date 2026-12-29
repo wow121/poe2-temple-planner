@@ -142,7 +142,11 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
     let at = |k: u8| (0..N).filter(move |&i| b[i] == k);
     let fix = |i: usize, v: u8| v.min(MAX_COMPUTED_TIER).max(floor[i]);
     let copy = |t: &[u8; N], i: usize, k: u8| {
-        neighbours(i).filter(|&j| b[j] == k).map(|j| t[j]).max().unwrap_or(1)
+        neighbours(i)
+            .filter(|&j| b[j] == k)
+            .map(|j| t[j])
+            .max()
+            .unwrap_or(1)
     };
 
     // 顺序有讲究：后面的等级依赖前面的。
@@ -158,8 +162,15 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
     for i in at(GENERATOR) {
         t[i] = fix(i, 1 + on(i, THAUM) + on(i, ALTAR));
     }
-    let gens: Vec<(usize, usize)> = at(GENERATOR).map(|g| (g, (2 + t[g] as usize).min(5))).collect();
-    let power = |i: usize| gens.iter().filter(|&&(g, r)| distance(g, i) <= r).count().min(2) as u8;
+    let gens: Vec<(usize, usize)> = at(GENERATOR)
+        .map(|g| (g, (2 + t[g] as usize).min(5)))
+        .collect();
+    let power = |i: usize| {
+        gens.iter()
+            .filter(|&&(g, r)| distance(g, i) <= r)
+            .count()
+            .min(2) as u8
+    };
     for i in at(GOLEM) {
         t[i] = fix(i, 1 + power(i));
     }
@@ -193,7 +204,9 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
         };
     }
     for i in at(COMMANDER) {
-        let n = neighbours(i).filter(|&j| matches!(kinds[j], GARRISON | STEEL)).count() as u8;
+        let n = neighbours(i)
+            .filter(|&j| matches!(kinds[j], GARRISON | STEEL))
+            .count() as u8;
         t[i] = fix(i, n.max(1));
     }
 
@@ -208,7 +221,11 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
             }
         }
     }
-    Analysis { kinds, tiers: t, reach }
+    Analysis {
+        kinds,
+        tiers: t,
+        reach,
+    }
 }
 
 /// 从 `from` 走到 `to` 还要补几格通路；走不通返回 25。

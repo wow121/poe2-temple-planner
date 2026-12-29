@@ -34,22 +34,41 @@ const E: &str = ".........";
 const AUTO: Board = [0; N];
 
 fn sample() -> Board {
-    board([E, E, "....A....", E, E, "....pt...", "..gcpb...", "...gps...", E])
+    board([
+        E,
+        E,
+        "....A....",
+        E,
+        E,
+        "....pt...",
+        "..gcpb...",
+        "...gps...",
+        E,
+    ])
 }
 
 #[test]
 fn neighbours_raise_tiers() {
-    let a = analyse(&board([E, E, E, E, E, E, "...tltrb.", "....p....", E]), &AUTO);
+    let a = analyse(
+        &board([E, E, E, E, E, E, "...tltrb.", "....p....", E]),
+        &AUTO,
+    );
     assert_eq!(a.tiers[58], 3, "炼金夹在两个奇术中间");
     assert_eq!(a.tiers[60], 3, "腐化挨奇术和祭坛");
-    let a = analyse(&board([E, E, E, E, E, E, "...gcg...", "....p....", E]), &AUTO);
+    let a = analyse(
+        &board([E, E, E, E, E, E, "...gcg...", "....p....", E]),
+        &AUTO,
+    );
     assert_eq!(a.tiers[58], 2, "两个护卫间");
     assert_eq!(a.tiers[57], 2);
 }
 
 #[test]
 fn generator_powers_smithy_and_golem() {
-    let a = analyse(&board([E, E, E, E, E, "....e....", "....p....", "....psw..", E]), &AUTO);
+    let a = analyse(
+        &board([E, E, E, E, E, "....e....", "....p....", "....psw..", E]),
+        &AUTO,
+    );
     assert_eq!(a.tiers[68], 3);
     assert_eq!(a.tiers[69], 1, "工坊在 4 格外，1 级发电机够不着");
 }
@@ -90,7 +109,9 @@ fn route_goal_closes_the_gap_to_the_architect() {
 fn blocked_cells_are_never_used() {
     let mut b = sample();
     let first = solve(&b, &AUTO, &[CORRUPT], Goal::Money, 0, 20);
-    let Step::Place { cell, .. } = first[0].steps[0] else { panic!() };
+    let Step::Place { cell, .. } = first[0].steps[0] else {
+        panic!()
+    };
     b[cell] = BLOCKED;
     for p in solve(&b, &AUTO, &[CORRUPT], Goal::Money, 0, 20) {
         assert_eq!(p.board[cell], BLOCKED);
@@ -144,6 +165,9 @@ fn matches_brute_force_on_small_hands() {
         let mut best = f64::MIN;
         brute(&mut sample(), &hand, 0, goal, &mut best);
         let got = solve(&sample(), &AUTO, &hand, goal, 0, 40)[0].score;
-        assert!((best - got).abs() < 1e-6, "{goal:?} {hand:?}: 最优 {best}，搜到 {got}");
+        assert!(
+            (best - got).abs() < 1e-6,
+            "{goal:?} {hand:?}: 最优 {best}，搜到 {got}"
+        );
     }
 }
