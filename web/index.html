@@ -24,12 +24,18 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--jade);outlin
 #board .t img{width:46px;height:46px;margin:-6px}
 #board s{position:absolute;right:-2px;bottom:-2px;transform:rotate(-45deg);text-decoration:none;font:700 13px/18px system-ui;width:18px;border-radius:9px;background:var(--dark);color:var(--ink)}
 em{font:700 20px/1 system-ui;font-style:normal}
-#board .out{position:static;white-space:nowrap;color:var(--sand);font-size:15px}
+#board .out{position:relative;white-space:nowrap;color:var(--sand);font-size:15px}
 #board .out img{width:64px;height:64px;margin:-10px}
 #board svg{position:absolute;inset:0;width:100%;height:100%}
+#board #links{pointer-events:none;z-index:2;overflow:visible}
+#links path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#links .edge{stroke:var(--dark);stroke-width:.17}#links .link{stroke:#fff;stroke-width:.1}#links .cut{stroke:#a9807a;stroke-width:.08}
+#links .walk{stroke:var(--jade);stroke-width:.07}#links .tips{fill:var(--jade);stroke:var(--dark);stroke-width:.03}
+#board .out i{transform:none;left:0;top:-14px}
+.stops{display:flex;flex-wrap:wrap;gap:8px 4px;margin-bottom:10px}.stops b{display:inline-block;background:var(--jade);color:var(--dark);border-radius:12px;min-width:24px;line-height:24px;text-align:center;margin-right:6px}
 #board .far{opacity:.5}
 #board .new{outline:3px solid var(--jade);outline-offset:-1px;z-index:1}
-#board i{position:absolute;top:-5px;left:-5px;background:var(--jade);color:var(--dark);font:700 13px/20px system-ui;min-width:20px;padding:0 4px;border-radius:10px;transform:rotate(-45deg);z-index:2}
+#board i{position:absolute;top:-5px;left:-5px;background:var(--jade);color:var(--dark);font:700 13px/20px system-ui;min-width:20px;padding:0 4px;border-radius:10px;transform:rotate(-45deg);z-index:3}
 #board .lock{left:auto;right:-8px;top:-8px;padding:0;background:none}#board .lock img{width:28px;height:28px;display:block}
 #board .sel{outline:3px solid #fff;z-index:2}
 #board .fell{outline:3px dashed #ff8f86;outline-offset:-3px}
@@ -70,12 +76,13 @@ summary{min-height:44px;line-height:44px;cursor:pointer}
 <main>
 <div id="left">
 <h1>神庙摆卡助手</h1>
-<div id="flow"><b>选好这轮的卡</b><b>照着摆</b><b>刷完更新棋盘</b></div>
+<div id="flow"><b>选好这轮的卡</b><b>照着摆</b><b>去刷，回来标坍塌</b></div>
 <div id="wrap"><div id="board" role="group" aria-label="神庙棋盘，方向和游戏里一样"></div></div>
 <div class="row"><button class="go" id="main">算摆法</button><button class="act" id="back" hidden>回去改</button><button class="act" id="undo">撤销</button><button class="act" id="clear">清空棋盘</button><button class="act" id="demo">载入示例</button></div>
 <div id="info" aria-live="polite"></div>
 </div>
 <div>
+<section class="run" id="route"></section>
 <section class="run" id="kill"><h2>这趟打死建筑师了吗？</h2>
 <div class="chips"><button id="killed" aria-pressed="false">打死了</button></div>
 <div id="rewards"><p style="margin-top:10px">把你在他的控制台里选的奖励房，拖到游戏里放的那几格。再把建筑师拖到他的新位置。</p>
@@ -128,6 +135,7 @@ let wasm;
 const input=(B,F,goal='money',ups=0,hand=[])=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).set([...B.map(k=>ID[k]),...F,Object.keys(GOALS).indexOf(goal),ups,hand.length,...hand.map(k=>ID[k])]);
 const output=()=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).slice();
 function analyse(B,F){input(B,F);wasm.analyse_board();const o=output();return{K:[...o.slice(0,N)].map(x=>NAMES[x]),t:[...o.slice(N,2*N)],R:[...o.slice(2*N,3*N)],D:[...o.slice(3*N,4*N)]}}
+function route(B,F){input(B,F);wasm.route_board();const o=output(),n=o[0]+o[1]*256;return{walk:[...o.slice(2,2+n)],stops:[...o.slice(3+n,3+n+o[2+n])]}}
 function solve(B,F,hand,goal,ups){
   input(B,F,goal,ups,hand);wasm.solve_board();
   const o=output();let p=0;const take=n=>[...o.slice(p,p+=n)],pairs=()=>{const n=o[p++];return Array.from({length:n},()=>take(2))};
@@ -167,15 +175,45 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}};
 const change=f=>{hist.push(JSON.stringify(st));if(hist.length>60)hist.shift();demo=false;f();plans=[];sel=-1;render()};
 function chips(el,list,on){$(el).innerHTML=list.map(([k,n,p,t])=>`<button data-k="${k}" title="${t||n}" ${p===undefined?'':`aria-pressed="${p}"`}>${n}</button>`).join('');$(el).onclick=e=>{const b=e.target.closest('button');if(b)on(b.dataset.k)}}
 const tile=(k,p,name)=>[k,card(k,name),p,name||full(k)];
+// 棋盘上盖一层：能走通的两格之间画桥；刷图时再画走法。81 是入口，82 是女王
+const xy=i=>i===81?[4.5,10.4]:i===82?[4.5,.6]:[i%9+.5,(i/9|0)+1.5];
+function overlay({D,R},walk){
+  let ok='',far='';
+  for(let i=0;i<N;i++){const[x,y]=xy(i),a=D[i];let d='';
+    if(a&2)d+=`M${x+.36} ${y}h.28`;if(a&4)d+=`M${x} ${y+.36}v.28`;if(a&1&&i===4)d+=`M${x} ${y-.36}v-.28`;
+    if(R[i])ok+=d;else far+=d}
+  let line='',tips='';
+  walk.slice(1).forEach((b,n)=>{ // 靠右走，去和回就分成两条线
+    const[p,q]=xy(walk[n]),[u,v]=xy(b),L=Math.hypot(u-p,v-q),dx=(u-p)/L,dy=(v-q)/L,ox=-dy*.13,oy=dx*.13,mx=(p+u)/2+ox,my=(q+v)/2+oy;
+    line+=`${n?'L':'M'}${p+ox} ${q+oy}L${u+ox} ${v+oy}`;
+    tips+=`M${mx+dx*.15} ${my+dy*.15}L${mx-dx*.1-dy*.13} ${my-dy*.1+dx*.13}L${mx-dx*.1+dy*.13} ${my-dy*.1-dx*.13}Z`});
+  return`<svg id="links" viewBox="0 0 9 11" preserveAspectRatio="none" aria-hidden="true"><path class="edge" d="${ok+far}"/><path class="cut" d="${far}"/><path class="link" d="${ok}"/>${line?`<path class="edge" d="${line}"/><path class="walk" d="${line}"/><path class="tips" d="${tips}"/>`:''}</svg>`}
+// 走法只在刷图时显示，动手标坍塌后就收起来
+function trip(){
+  if(st.phase!=='run'||st.kill)return null;
+  const{B,F}=st.old,A=analyse(B,F);
+  if(B.some((k,i)=>fell(i)&&!(REWARD.includes(k)&&A.R[i])))return null;
+  return{...route(B,F),A}}
+function notes(B,A){ // 这趟要留意的奖励房和首领
+  const todo=B.filter((k,i)=>k&&A.R[i]&&(REWARD.includes(k)||k==='architect')),gain=todo.filter(k=>k!=='access'&&k!=='architect'),o=[];
+  if(gain.length)o.push(`进${gain.map(k=>T[k][2]).join('、')}拿奖励，离开就塌`);
+  if(todo.includes('access'))o.push(A.D[4]&1&&A.R[4]?'先清谒见厅，再打女王':'谒见厅已接通，但还走不到女王，离开就白白塌掉');
+  if(todo.includes('architect'))o.push('能打建筑师：打了可以放奖励房，但会多塌不少。最后再打他');
+  return o.length?`<p><b>这趟进去：</b>${o.join('；')}。</p>`:''}
 const fell=i=>st.phase==='run'&&st.old.B[i]!==st.B[i];
 function render(){
-  const P=plans[pi],run=st.phase==='run',B=P?P.B:st.B,F=P?P.F:st.F,{K,t,R}=analyse(B,F),no={};
+  const P=plans[pi],run=st.phase==='run',B=P?P.B:st.B,F=P?P.F:st.F,{K,t,R,D}=analyse(B,F),no={},go=trip(),A=go?go.A:{D,R};
   if(P)P.steps.forEach((s,n)=>no[s.i]=(no[s.i]?no[s.i]+'·':'')+(n+1));
+  go?.stops.forEach((i,n)=>no[i]=n+1);
   document.body.dataset.phase=run?'run':P?'place':'plan';
-  $('board').innerHTML=`<b class="out" style="grid-area:1/5" title="阿兹里的殿堂">${ico('atziri')}</b>`+B.map((b,i)=>{
+  $('board').innerHTML=`<b class="out" style="grid-area:1/5" title="阿兹里的殿堂">${ico('atziri')}${no[82]?`<i>${no[82]}</i>`:''}</b>`+B.map((b,i)=>{
     const k=road(b)?b:K[i],d=T[k],gone=fell(i);
     const name=k?full(k)+(t[i]&&k!=='vault'?` ${t[i]} 级`:''):'空',say=name+(gone?'，已塌':'');
-    return`<button data-i="${i}" style="grid-area:${(i/9|0)+2}/${i%9+1};${k?`--c:${d[3]}`:''}" class="${[k?road(k)?'path':'room':'',k&&k!=='blocked'&&!R[i]?'far':'',no[i]?'new':'',sel===i?'sel':'',gone?'fell':''].join(' ')}" title="${k||gone?say:''}" aria-label="第 ${(i/9|0)+1} 行第 ${i%9+1} 列：${say}">${b in SHAPE?lines(SHAPE[b]):''}<span class="t">${gone&&!b?'塌':k&&!(b in SHAPE)?ico(k):''}</span>${t[i]&&k!=='vault'?`<s>${t[i]}</s>`:''}${no[i]?`<i>${no[i]}</i>`:''}${P&&P.lock===i?`<i class="lock">${ico('lock')}</i>`:''}</button>`}).join('')+'<b class="out" style="grid-area:11/5">入口</b>';
+    return`<button data-i="${i}" style="grid-area:${(i/9|0)+2}/${i%9+1};${k?`--c:${d[3]}`:''}" class="${[k?road(k)?'path':'room':'',k&&k!=='blocked'&&!A.R[i]?'far':'',P&&no[i]?'new':'',sel===i?'sel':'',gone?'fell':''].join(' ')}" title="${k||gone?say:''}" aria-label="第 ${(i/9|0)+1} 行第 ${i%9+1} 列：${say}">${b in SHAPE?lines(SHAPE[b]):''}<span class="t">${gone&&go?ico(st.old.B[i]):gone&&!b?'塌':k&&!(b in SHAPE)?ico(k):''}</span>${t[i]&&k!=='vault'?`<s>${t[i]}</s>`:''}${no[i]?`<i>${no[i]}</i>`:''}${P&&P.lock===i?`<i class="lock">${ico('lock')}</i>`:''}</button>`}).join('')+'<b class="out" style="grid-area:11/5">入口</b>'+overlay(A,go?.walk??[]);
+  $('route').hidden=!go;
+  if(go){const lost=go.A.K.filter((k,i)=>k&&!road(k)&&k!=='blocked'&&!go.A.R[i]);
+    $('route').innerHTML='<h2>这趟怎么走</h2>'+(go.stops.length?`<p>从入口出发，按棋盘上的箭头和数字清房间。并排两条线的地方，是走进去再原路退回来。</p><div class="stops">${go.stops.map((i,n)=>`<span data-c="${i}"><b>${n+1}</b>${label(i===82?'atziri':go.A.K[i])}</span>`).join('')}</div>`:'<p>没有走得到的房间，这趟只有通路。</p>')+
+      notes(st.old.B,go.A)+(lost.length?`<p class="dim">这趟走不到：${lost.map(full).join('、')}。</p>`:'')}
   const pick=k=>{st.brush=k;sel=-1;save();render()},add=k=>{if(st.hand.length<9)change(()=>st.hand.push(k))};
   chips('roads',Object.keys(SHAPE).map(k=>tile(k,st.brush===k)),pick);
   chips('brush',[...PIECES,'path',''].map(k=>tile(k,st.brush===k)),pick);
@@ -190,14 +228,14 @@ function render(){
   chips('goals',Object.entries(GOALS).map(([k,g])=>[k,g,st.goal===k]),k=>change(()=>st.goal=k));
   document.querySelectorAll('#flow b').forEach((e,n)=>e.className=n===(run?2:P?1:0)?'on':'');
   const n=run?st.B.filter((_,i)=>fell(i)).length:0;
-  $('main').textContent=busy?'正在算…':run?(n?`塌了 ${n} 格，开始下一轮`:'一格没塌，开始下一轮'):P?'照着放好了，去刷神庙':'算摆法';
+  $('main').textContent=busy?'正在算…':run?(n?`塌了 ${n} 格，开始下一轮`:'一格没塌，开始下一轮'):P?'照着放好了，看刷图路线':'算摆法';
   $('main').disabled=busy||(!run&&!P&&!st.hand.length&&!st.ups);
   $('back').hidden=!P;$('undo').disabled=!hist.length;
   info(B,K,t,R);if(!P)$('out').innerHTML='';$('code').value=enc();save()}
 const HOW={garrison:'挨指挥官、仓库各 +1 级；挨密探变毒蛇亲卫，挨义体变钢肤营区',commander:'挨 2 个护卫间到 2 级，3 个到 3 级',armoury:'挨铁匠、炼金各 +1 级',spymaster:'相邻不加级，击败其他密探才升，请手动设等级',smithy:'挨魔像 +1 级，通电 +1 级',golem:'只靠通电，最多 2 个发电机',generator:'必须正对通路的出口；挨奇术、祭坛各 +1 级',synth:'挨外科 +1 级，通电 +1 级',surgeon:'等级跟随旁边的义体研究所',thaum:'等级跟随旁边的祭坛',altar:'用献祭卡升级，请手动设等级；全庙限 1 个',corrupt:'挨奇术、祭坛各 +1 级',alchemy:'挨奇术 +1 级，最多 2 个',vault:'只能挨着通路放',access:'要和女王在同一趟都走得到，先进这间再打女王；离开就塌',architect:'打掉他能放奖励房，但会多塌不少，他也会搬家',...Object.fromEntries(REWARD.slice(1).map(k=>[k,'用通路接过去才能拿，离开就塌'])),legion:'挨仓库 +1 级',steel:'通电 +1 级'};
 function info(B,K,t,R){
   const e=$('info');
-  if(sel<0||!B[sel]||st.phase==='run'){e.innerHTML=`<span class="dim">${st.phase==='run'?'走得到的奖励房离开时必塌，已自动标好。':plans.length?'绿框是要放的卡，数字是顺序；带锁图标的房间最值得用防坍塌纹章。':demo?'现在是示例，点“清空棋盘”换成你自己的。':'拖动可以挪位置，拖出棋盘就删掉；点一下房间可以改等级。'}${st.phase==='run'?'':'变淡的房间从入口走不到。'}</span>`;return}
+  if(sel<0||!B[sel]||st.phase==='run'){e.innerHTML=`<span class="dim">${st.phase==='run'?(trip()?'箭头是走法，数字是先后。回来后点塌掉的格子，走法会自动收起。':'')+'走得到的奖励房离开时必塌，已自动标好。':plans.length?'绿框是要放的卡，数字是顺序；带锁图标的房间最值得用防坍塌纹章。':demo?'现在是示例，点“清空棋盘”换成你自己的。':'拖动可以挪位置，拖出棋盘就删掉；点一下房间可以改等级。'}${st.phase==='run'?'':'两格之间有亮条才走得通；变淡的房间从入口走不到。'}</span>`;return}
   const k=K[sel];
   e.innerHTML=`<b>${road(B[sel])?'通路':T[k][2]}</b>${t[sel]&&k!=='vault'?`，${t[sel]} 级`:''}${R[sel]?'':'，从入口走不到'}<br><span class="dim">${road(B[sel])?'通路卡不能旋转，出口要对着另一条通路':HOW[k]||''}</span>`+
   (t[sel]&&k!=='vault'?`<div class="chips" style="margin-top:8px">${[0,1,2,3,4].map(v=>`<button data-v="${v}" aria-pressed="${(st.F[sel]||0)===v}">${v?v+' 级':'自动'}</button>`).join('')}</div>`:'')}
@@ -206,7 +244,7 @@ $('info').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;const s=
 function collapse(i){
   const o=st.old.B[i],now=st.B[i];if(!o||o==='blocked'||o==='architect')return;
   const set=k=>{st.B[i]=k;st.F[i]=k===o?st.old.F[i]:0};
-  if(now===o)set(!road(o)&&analyse(st.B,st.F).D[i]>1?'path':'');else set(now==='path'?'':o)}
+  if(now===o)set(!road(o)&&[1,2,4,8].filter(d=>analyse(st.B,st.F).D[i]&d).length>1?'path':'');else set(now==='path'?'':o)}
 // 杀掉建筑师：他搬家，控制台给奖励房。再点一次取消，整个恢复
 $('killed').onclick=()=>change(()=>{
   if(st.kill){const{B,F,old}=st.kill;Object.assign(st,{B,F,old,kill:null,pick:''});return}
@@ -284,20 +322,14 @@ function explain(P){ // 逐步重放，说清每一步带来什么
 function show(){
   const P=plans[pi],w=P.wish;
   render();
-  const E=analyse(P.B,P.F),todo=P.B.map((k,i)=>k&&E.R[i]&&(REWARD.includes(k)||k==='architect')?k:'').filter(Boolean),gain=todo.filter(k=>k!=='access'&&k!=='architect'),
-    queen=E.R[4],trip=[];
-  if(gain.length)trip.push(`进${gain.map(k=>T[k][2]).join('、')}拿奖励，离开就塌`);
-  if(todo.includes('access'))trip.push(queen?'先清谒见厅，再打女王':'谒见厅已接通，但还走不到女王，离开就白白塌掉');
-  if(todo.includes('architect'))trip.push('能打建筑师：打了可以放奖励房，但会多塌不少。最后再打他');
   $('out').innerHTML=`<h2>${P.steps.length?'按这个顺序放':'这些卡现在都放不下，或放了反而更差'}</h2>`+
   (plans.length>1?`<div class="chips" id="tabs">${plans.map((_,i)=>`<button data-p="${i}" aria-pressed="${i===pi}">${i?'备选 '+i:'推荐'}</button>`).join('')}</div>`:'')+
   `<ol>${explain(P)}</ol>`+
-  (trip.length?`<p><b>这趟进去：</b>${trip.join('；')}。</p>`:'')+
+  notes(P.B,analyse(P.B,P.F))+
   (P.left.length?`<p class="mix"><b>不放：</b>${P.left.map(label).join('')}。放不下，或会拖累现有房间。</p>`:'')+
   (w.length?`<p><b>下轮想要：</b>${w.map(x=>`<u data-c="${x.i}">${label(x.c)}</u>`).join('')} <span class="dim">（指上去看位置）</span></p>`:'');
   if($('tabs'))$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){pi=+b.dataset.p;show()}}}
-$('out').onpointerover=e=>{unmark();const c=e.target.closest('[data-c]');if(c)document.querySelector(`#board [data-i="${c.dataset.c}"]`).classList.add('over')};
-$('out').onpointerleave=unmark;
+for(const x of['out','route']){$(x).onpointerover=e=>{unmark();const c=e.target.closest('[data-c]');if(c)document.querySelector(`#board [data-i="${c.dataset.c}"]`)?.classList.add('over')};$(x).onpointerleave=unmark}
 $('back').onclick=()=>{plans=[];render()};
 // 主按钮跟着流程走：算摆法 → 放好了 → 标完坍塌
 $('main').onclick=()=>{

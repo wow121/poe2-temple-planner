@@ -128,7 +128,7 @@ fn unlinked_rooms_are_unreachable_and_altar_is_unique() {
     let b = board([E, E, E, E, E, E, "....pbs..", P, P]);
     let a = analyse(&b, &AUTO);
     assert!(a.reach[59] && !a.reach[60], "祭坛和铁匠之间没有门");
-    assert_eq!((a.doors[59], a.doors[58], a.doors[76]), (1, 2, 2));
+    assert_eq!([59, 58, 76].map(|i| a.doors[i].count_ones()), [1, 2, 2]);
     assert!(legal(&b, ALTAR).is_empty());
 }
 

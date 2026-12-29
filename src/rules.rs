@@ -83,7 +83,7 @@ pub fn is_card(code: u8) -> bool {
 }
 
 /// 相邻的格子，以及从 `i` 看过去的方向。
-fn around(i: usize) -> impl Iterator<Item = (usize, u8)> {
+pub fn around(i: usize) -> impl Iterator<Item = (usize, u8)> {
     let (r, c) = (i / 9, i % 9);
     [
         (r > 0).then(|| (i - 9, NORTH)),
@@ -233,7 +233,7 @@ pub struct Analysis {
     pub kinds: Board,
     pub tiers: [u8; N],
     pub reach: [bool; N],
-    /// 有几扇门，前厅和阿兹里的殿堂也算。
+    /// 哪几面有门，方向同通路出口；通往前厅和阿兹里的殿堂的也算。
     pub doors: [u8; N],
 }
 
@@ -311,8 +311,14 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
     for i in 0..N {
         doors[i] = around(i)
             .filter(|&(j, d)| linked(kinds[i], kinds[j], d))
-            .count() as u8
-            + u8::from((i == FOYER_CELL || i == ATZIRI_CELL) && open(i));
+            .fold(0, |m, (_, d)| m | d);
+        if open(i) {
+            doors[i] |= match i {
+                FOYER_CELL => SOUTH,
+                ATZIRI_CELL => NORTH,
+                _ => 0,
+            };
+        }
     }
     let mut reach = [false; N];
     let mut stack = vec![];

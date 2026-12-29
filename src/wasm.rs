@@ -1,10 +1,13 @@
 //! 给网页用的接口：输入输出都走一块固定的字节缓冲区。
 //!
 //! 输入：棋盘 81 + 最低等级 81 + 目标 + 升级纹章数 + 手牌数 + 手牌。
-//! `analyse` 输出：种类 81 + 等级 81 + 可达 81 + 门数 81。
+//! `analyse` 输出：种类 81 + 等级 81 + 可达 81 + 哪几面有门 81。
+//! `route` 输出：步数（两字节，低位在前）和逐格走法，停留数和停留的格。
+//! 81 是前厅，82 是阿兹里的殿堂。
 //! `solve` 输出：方案数；每套方案依次是棋盘 81、最低等级 81、
 //! 剩余手牌数和手牌、步数和 (卡, 格)、该锁的格、想要的卡数和 (卡, 格)。
 //! 卡为 255 表示升级纹章，格为 255 表示没有。
+use crate::route::route;
 use crate::rules::*;
 use crate::solver::{self, Goal, Step};
 use std::cell::RefCell;
@@ -62,6 +65,17 @@ pub extern "C" fn analyse_board() {
     out.extend(a.tiers);
     out.extend(a.reach.map(u8::from));
     out.extend(a.doors);
+    write(&out);
+}
+
+#[no_mangle]
+pub extern "C" fn route_board() {
+    let i = read();
+    let r = route(&i.board, &i.floor);
+    let mut out = (r.walk.len() as u16).to_le_bytes().to_vec();
+    out.extend(r.walk.iter().map(|&c| c as u8));
+    out.push(r.stops.len() as u8);
+    out.extend(r.stops.iter().map(|&c| c as u8));
     write(&out);
 }
 

@@ -52,11 +52,18 @@ await shot('1-place');
 assert.match(await main.innerText(), /照着放好了/);
 await main.click();
 assert.match(await main.innerText(), /一格没塌/);
+const stops = await page.locator('#route [data-c]').evaluateAll(l => l.map(e => e.dataset.c));
+assert.ok(stops.length >= 10 && new Set(stops).size === stops.length, '每间只列一次');
+assert.equal(await cell(+stops[0]).locator('i').innerText(), '1');
+assert.equal(await page.locator('#links .walk').count(), 1);
+await shot('5-route');
 await cell(57).click(); // 指挥官夹在护卫间和通路中间，应变成通路
 assert.equal(await text(57), '通路，已塌');
 await cell(56).click(); // 最边上的护卫间，直接没了
 assert.equal(await text(56), '空，已塌');
 assert.match(await main.innerText(), /塌了 2 格/);
+assert.equal(await page.locator('#links .walk').count(), 0, '标坍塌时走法收起');
+assert.ok(await page.locator('#route').isHidden());
 await shot('2-collapse');
 await cell(57).click();
 assert.equal(await text(57), '空，已塌', '再点一次改成空格');
@@ -100,6 +107,16 @@ await page.waitForSelector('#out li');
 assert.match(await page.locator('#out').innerText(), /连通琪莎拉的宝库[\s\S]*拿奖励，离开就塌/);
 await main.click();
 assert.equal(await text(69), '空，已塌', '拿过的奖励房自动标塌');
+await main.click();
+
+// 谒见厅和女王都接通：女王排最后
+await load('....│....\n....│K...\n....│....\n....│....\n....│....\n....│....\n....│....\n...v│....\n....│....\n手牌 g');
+await main.click();
+await page.waitForSelector('#out li');
+await main.click();
+const order = await page.locator('#route .stops').innerText();
+assert.ok(order.indexOf('谒见厅') > 0 && order.indexOf('阿兹里') > order.indexOf('谒见厅'), order);
+await shot('6-queen');
 await main.click();
 
 // 从空棋盘开始
