@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 const url = process.argv[2] ?? 'http://localhost:8000/';
 mkdirSync('shots', {recursive: true});
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CI ? {channel: 'chrome'} : {});
 const page = await browser.newPage({viewport: {width: 1360, height: 1000}});
 page.setDefaultTimeout(8000);
 const errors = [];
@@ -132,6 +132,7 @@ await main.click();
 await load('.........\n.........\n.........\n.........\n.........\n.........\n.........\n.........\n....│....\n手牌 eee\n纹章 RS+l');
 await main.click();
 await page.waitForSelector('#reroll');
+assert.match(await page.locator('#out').innerText(), /动力核心/);
 await shot('8-medals');
 await page.click('#reroll');
 assert.equal(await page.locator('#hand button').count(), 0);
@@ -152,6 +153,14 @@ await main.click();
 await page.waitForSelector('#steps li');
 await main.click();
 assert.equal(await page.locator('#bag button').count(), 0, '升级和加词缀都用掉');
+await main.click();
+// 全庙限一个祭坛，再来一个放不了：建议删掉腾位置
+await load('.........\n.........\n.........\n.........\n.........\n.........\n....│....\n...b│....\n....│....\n手牌 r\n纹章 +b');
+await main.click();
+await page.waitForSelector('#steps li');
+assert.match(await page.locator('#drop').innerText(), /武罗摩提的纹章：牺牲祭坛/);
+await main.click();
+assert.equal(await page.locator('#bag button').count(), 0);
 await main.click();
 
 // 从空棋盘开始

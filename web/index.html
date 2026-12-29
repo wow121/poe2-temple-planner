@@ -100,7 +100,7 @@ summary{min-height:44px;line-height:44px;cursor:pointer}
 <section id="out" aria-live="polite"></section>
 <section class="plan"><h2>手上的卡：拖进框里，或点一下</h2><div class="chips icons" id="hand"></div><div class="chips tiles" id="cardroads"></div><div class="chips icons" id="cards"></div></section>
 <section class="bag"><h2>手上的纹章：点一下加进来，最多 6 个</h2><div class="chips icons" id="bag"></div><div class="chips icons" id="meds"></div>
-<div class="chips icons" id="medrooms" style="margin-top:6px" hidden></div><p class="dim" style="margin-top:8px">满 6 个就捡不起新掉的，所以算摆法时能用的都会用掉，并自动扣掉。刷神庙掉了新的，回来加上。</p></section>
+<div class="chips icons" id="medrooms" style="margin-top:6px" hidden></div><p class="dim" style="margin-top:8px">满 6 个就捡不起新掉的，所以算摆法时能用的都会用掉；指定房间放了更差的，建议删掉。这些都会自动扣。刷神庙掉了新的，回来加上。</p></section>
 <section class="plan"><h2>这座神庙的目标</h2><div class="chips" id="goals"></div></section>
 <section class="plan"><h2>现有房间：拖到棋盘上，或选中后点格子</h2><div class="chips tiles" id="roads"></div><div class="chips icons" id="brush"></div></section>
 <details><summary>存档码（换设备或分享给别人）</summary>
@@ -334,13 +334,13 @@ $('load').onclick=()=>{try{const{lost,...d}=dec($('code').value);change(()=>Obje
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('code').value);$('msg').textContent='已复制'}catch{$('code').select();$('msg').textContent='复制被拦了，已选中，请手动复制'}};
 // 哪些纹章这趟该用。同名房间先算手牌里的，不够才算纹章
 function advise(P){
-  const have=k=>st.med.filter(c=>c===k).length,hand=st.hand.slice(),add=new Set,A=analyse(P.B,P.F);
-  P.steps.forEach((s,n)=>{if(s.up)return;const i=hand.indexOf(s.c);if(i>=0)hand.splice(i,1);else add.add(n)});
+  const have=k=>st.med.filter(c=>c===k).length,hand=st.hand.slice(),add=new Set,drop=st.med.filter(medRoom),A=analyse(P.B,P.F);
+  P.steps.forEach((s,n)=>{if(s.up)return;const i=hand.indexOf(s.c);if(i>=0)hand.splice(i,1);else{add.add(n);drop.splice(drop.indexOf('add:'+s.c),1)}});
   const poor=['tablet','rune','unique'].flatMap(k=>P.B.map((x,i)=>x===k?i:-1).filter(i=>i>=0)).sort((a,b)=>A.R[b]-A.R[a]);
-  return{add,left:hand,lock:P.locks.slice(0,have('lock')),swap:poor.slice(0,have('swap')),extra:have('extra')&&P.B.some((k,i)=>k==='architect'&&A.R[i]),
+  return{add,drop,left:hand,lock:P.locks.slice(0,have('lock')),swap:poor.slice(0,have('swap')),extra:have('extra')&&P.B.some((k,i)=>k==='architect'&&A.R[i]),
     reroll:have('reroll')&&st.hand.length>2&&hand.length>1,mod:have('mod')}}
 function spend(P){ // 照着放好后，从包里扣掉用过的
-  const a=advise(P),used=[...P.steps.flatMap((s,n)=>s.up?['up']:a.add.has(n)?['add:'+s.c]:[]),...a.lock.map(()=>'lock'),...a.swap.map(()=>'swap'),...(a.extra?['extra']:[]),...Array(a.mod).fill('mod')],left=st.med.slice();
+  const a=advise(P),used=[...P.steps.flatMap((s,n)=>s.up?['up']:a.add.has(n)?['add:'+s.c]:[]),...a.lock.map(()=>'lock'),...a.swap.map(()=>'swap'),...(a.extra?['extra']:[]),...Array(a.mod).fill('mod'),...a.drop],left=st.med.slice();
   for(const c of used){const i=left.indexOf(c);if(i>=0)left.splice(i,1)}
   return{left,locks:a.lock,extra:a.extra}}
 function explain(P){ // 逐步重放，说清每一步带来什么
@@ -365,6 +365,7 @@ function show(){
   `<ol id="steps">${explain(P)}</ol>`+
   (use.length?`<h2>开神庙前用纹章</h2><ol>${use.map(([i,m,why])=>`<li${i<0?'':` data-c="${i}"`}><b>✓</b><div><strong>${label(m)}</strong><span>${why}</span></div></li>`).join('')}</ol>`:'')+
   notes(P.B,analyse(P.B,P.F))+
+  (a.drop.length?`<p id="drop"><b>删掉腾位置：</b>${a.drop.map(label).join('')}放不下，或放了反而更差。</p>`:'')+
   (a.left.length?`<p class="mix"><b>不放：</b>${a.left.map(label).join('')}。放不下，或会拖累现有房间。</p>`:'')+
   (w.length?`<p><b>下轮想要：</b>${w.map(x=>`<u data-c="${x.i}">${label(x.c)}</u>`).join('')} <span class="dim">（指上去看位置）</span></p>`:'');
   if($('reroll'))$('reroll').onclick=()=>change(()=>{st.med.splice(st.med.indexOf('reroll'),1);st.hand=[]});

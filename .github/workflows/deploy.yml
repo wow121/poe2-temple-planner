@@ -28,27 +28,31 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: 单测和穷举对照
+        timeout-minutes: 5
         run: cargo test --release
 
   site:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: 编译 WebAssembly，同时安装浏览器
+      # 浏览器用机器自带的 Chrome。中文字体只影响截图，装不上也不挡测试。
+      - name: 编译 WebAssembly，同时装测试工具
         run: |
-          (npm install --no-save --no-package-lock playwright@1.66.1 &&
-            npx playwright install --with-deps --only-shell chromium &&
-            sudo apt-get install -y fonts-noto-cjk) > browser.log 2>&1 &
-          browser=$!
+          (npm install --no-save --no-package-lock playwright@1.66.1) > npm.log 2>&1 &
+          npm=$!
+          (sudo timeout 60 apt-get install -y fonts-noto-cjk || echo "::warning::中文字体没装上") > font.log 2>&1 &
+          font=$!
           rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
           rustup default stable
           cargo build --release --lib --target wasm32-unknown-unknown
           cp target/wasm32-unknown-unknown/release/temple_solver.wasm web/temple.wasm
           ls -l web
-          wait $browser || { cat browser.log; exit 1; }
+          wait $npm || { cat npm.log; exit 1; }
+          wait $font; tail -n 1 font.log
       - name: 浏览器冒烟测试
         run: |
           python3 -m http.server 8000 -d web > /dev/null 2>&1 &
