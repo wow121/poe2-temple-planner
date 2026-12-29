@@ -42,7 +42,7 @@ em{font:700 20px/1 system-ui;font-style:normal}
 #board .fell{outline:3px dashed #ff8f86;outline-offset:-3px}
 #board .fell .t{font-size:13px}
 [hidden]{display:none!important}
-[data-phase=run] .plan,body:not([data-phase=run]) .run,[data-phase=run] #out,[data-phase=edit] :is(.plan:not(#have),.bag,#out),[data-phase=place] .bag,[data-phase=place] .plan{display:none}
+[data-phase=run] .plan,body:not([data-phase=run]) .run,[data-phase=run] #out,[data-phase=place] .bag,[data-phase=place] .plan{display:none}
 #flow{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0 0}
 #flow b{flex:1;padding:8px 12px;background:var(--deep);color:var(--dim);font-weight:500;text-align:center;white-space:nowrap}
 #flow .on{background:var(--ink);color:var(--dark);font-weight:700}
@@ -81,7 +81,7 @@ summary{min-height:44px;line-height:44px;cursor:pointer}
 <h1>神庙摆卡助手</h1>
 <div id="flow"><b>选好这轮的卡</b><b>照着摆</b><b>去刷，回来标坍塌</b></div>
 <div id="wrap"><div id="board" role="group" aria-label="神庙棋盘，方向和游戏里一样"></div></div>
-<div class="row"><button class="go" id="main">算摆法</button><button class="act" id="back" hidden>回去改</button><button class="act" id="edit" hidden>改棋盘</button><button class="act" id="undo">撤销</button><button class="act" id="clear">清空棋盘</button><button class="act" id="demo">载入示例</button></div>
+<div class="row"><button class="go" id="main">算摆法</button><button class="act" id="back" hidden>回去改</button><button class="act" id="undo">撤销</button><button class="act" id="clear">清空棋盘</button><button class="act" id="demo">载入示例</button></div>
 <div id="info" aria-live="polite"></div>
 </div>
 <div>
@@ -102,7 +102,7 @@ summary{min-height:44px;line-height:44px;cursor:pointer}
 <section class="bag"><h2>手上的纹章：点一下加进来，最多 6 个</h2><div class="chips icons" id="bag"></div><div class="chips icons" id="meds"></div>
 <div class="chips icons" id="medrooms" style="margin-top:6px" hidden></div><p class="dim" style="margin-top:8px">会留到下一轮。算摆法时只在划算时才建议用，用掉的自动扣。刷神庙掉了新的，回来加上。</p></section>
 <section class="plan"><h2>这座神庙的目标</h2><div class="chips" id="goals"></div></section>
-<section class="plan" id="have"><h2>现有房间：拖到棋盘上，或选中后点格子</h2><div class="chips tiles" id="roads"></div><div class="chips icons" id="brush"></div></section>
+<section class="plan"><h2>现有房间：拖到棋盘上，或选中后点格子</h2><div class="chips tiles" id="roads"></div><div class="chips icons" id="brush"></div></section>
 <details><summary>存档码（换设备或分享给别人）</summary>
 <label for="code" class="dim">9 行 9 列，一字一格。粘贴后点“读入”。</label>
 <textarea id="code" rows="10" spellcheck="false"></textarea>
@@ -183,13 +183,11 @@ const DEMO=`.........
 纹章 L`;
 const fresh=()=>({B:blank(),F:Array(N).fill(0),hand:[],goal:'money',med:[],brush:'│',phase:'plan',old:null,kill:null,pick:''});
 const demoState=()=>{const{lost,...d}=dec(DEMO);return{...fresh(),...d}};
-let st=demoState(),demo=true,hist=[],plans=[],pi=0,sel=-1,busy=false,choosing=false,editing=false;
+let st=demoState(),demo=true,hist=[],plans=[],pi=0,sel=-1,busy=false,choosing=false;
 const arr=a=>Array.isArray(a)&&a.length===N,cells=a=>arr(a)&&a.every(x=>x===''||T[x]);
 const valid=s=>s&&cells(s.B)&&arr(s.F)&&Array.isArray(s.hand)&&s.hand.every(c=>T[c]&&T[c][4])&&GOALS[s.goal]&&(!s.med||Array.isArray(s.med)&&s.med.every(c=>med(c)&&(!medRoom(c)||T[medRoom(c)])))&&(s.phase!=='run'||s.old&&cells(s.old.B)&&arr(s.old.F));
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}};
-const change=f=>{hist.push(JSON.stringify(st));if(hist.length>60)hist.shift();demo=false;const b=st;const B=st.B.slice(),F=st.F.slice();f();if(editing&&st===b)amend(B,F);plans=[];sel=-1;render()};
-// 标坍塌时改棋盘：改过的格子连“原样”一起改，不算坍塌
-const amend=(B,F)=>{for(const o of[st.old,st.kill,st.kill?.old])if(o)for(let i=0;i<N;i++)if(B[i]!==st.B[i]||F[i]!==st.F[i]){o.B[i]=st.B[i];o.F[i]=st.F[i]}};
+const change=f=>{hist.push(JSON.stringify(st));if(hist.length>60)hist.shift();demo=false;f();plans=[];sel=-1;render()};
 function chips(el,list,on){$(el).innerHTML=list.map(([k,n,p,t])=>`<button data-k="${k}" title="${t||n}" ${p===undefined?'':`aria-pressed="${p}"`}>${n}</button>`).join('');$(el).onclick=e=>{const b=e.target.closest('button');if(b)on(b.dataset.k)}}
 const tile=(k,p,name)=>[k,card(k,name),p,name||full(k)];
 // 棋盘上盖一层：能走通的两格之间画桥；刷图时再画走法。81 是入口，82 是女王
@@ -221,12 +219,11 @@ function notes(B,A){ // 这趟要留意的奖励房和首领
   return o.length?`<p><b>这趟进去：</b>${o.join('；')}。</p>`:''}
 const fell=i=>st.phase==='run'&&st.old.B[i]!==st.B[i];
 function render(){
-  if(st.phase!=='run')editing=false;
-  const P=plans[pi],run=st.phase==='run',B=P?P.B:st.B,F=P?P.F:st.F,locks=P?advise(P).lock:run?st.old.locks||[]:[],{K,t,R,D}=analyse(B,F),no={},go=editing?null:trip(),A=go?go.A:{D,R,K},
-    want=st.pick||'restricted',near=run&&!editing&&st.kill&&want!=='architect'?spots(B,F,want).map((x,i)=>st.old.B[i]?0:x):[],least=Math.min(...near.filter(Boolean));
+  const P=plans[pi],run=st.phase==='run',B=P?P.B:st.B,F=P?P.F:st.F,locks=P?advise(P).lock:run?st.old.locks||[]:[],{K,t,R,D}=analyse(B,F),no={},go=trip(),A=go?go.A:{D,R,K},
+    want=st.pick||'restricted',near=run&&st.kill&&want!=='architect'?spots(B,F,want).map((x,i)=>st.old.B[i]?0:x):[],least=Math.min(...near.filter(Boolean));
   if(P)P.steps.forEach((s,n)=>no[s.i]=(no[s.i]?no[s.i]+'·':'')+(n+1));
   go?.stops.forEach((i,n)=>no[i]=n+1);
-  document.body.dataset.phase=editing?'edit':run?'run':P?'place':'plan';
+  document.body.dataset.phase=run?'run':P?'place':'plan';
   $('board').innerHTML=`<b class="out" style="grid-area:1/5" title="阿兹里的殿堂">${ico('atziri')}${no[82]?`<i>${no[82]}</i>`:''}</b>`+B.map((b,i)=>{
     const k=road(b)?b:K[i],d=T[k],gone=fell(i);
     const name=k?full(k)+(t[i]&&k!=='vault'?` ${t[i]} 级`:''):'空',say=name+(gone?'，已塌':'');
@@ -256,14 +253,14 @@ function render(){
   chips('goals',Object.entries(GOALS).map(([k,g])=>[k,g,st.goal===k]),k=>change(()=>st.goal=k));
   document.querySelectorAll('#flow b').forEach((e,n)=>e.className=n===(run?2:P?1:0)?'on':'');
   const n=run?st.B.filter((_,i)=>fell(i)).length:0;
-  $('main').textContent=busy?'正在算…':editing?'改好了，继续标坍塌':run?(n?`塌了 ${n} 格，开始下一轮`:'一格没塌，开始下一轮'):P?'照着放好了，看刷图路线':'算摆法';
+  $('main').textContent=busy?'正在算…':run?(n?`塌了 ${n} 格，开始下一轮`:'一格没塌，开始下一轮'):P?'照着放好了，看刷图路线':'算摆法';
   $('main').disabled=busy||(!run&&!P&&!st.hand.length&&!st.med.some(c=>c==='up'||medRoom(c)));
-  $('back').hidden=!P;$('edit').hidden=!run||editing;$('undo').disabled=!hist.length;
+  $('back').hidden=!P;$('undo').disabled=!hist.length;
   info(B,K,t,R);if(!P)$('out').innerHTML='';$('code').value=enc();save()}
 const HOW={garrison:'挨指挥官、仓库各 +1 级；挨密探变毒蛇亲卫，挨义体变钢肤营区',commander:'挨 2 个护卫间到 2 级，3 个到 3 级',armoury:'挨铁匠、炼金各 +1 级',spymaster:'相邻不加级，击败其他密探才升，请手动设等级',smithy:'挨魔像 +1 级，通电 +1 级',golem:'只靠通电，最多 2 个发电机',generator:'必须正对通路的出口；挨奇术、祭坛各 +1 级',synth:'挨外科 +1 级，通电 +1 级',surgeon:'等级跟随旁边的义体研究所',thaum:'等级跟随旁边的祭坛',altar:'用献祭卡升级，请手动设等级；全庙限 1 个',corrupt:'挨奇术、祭坛各 +1 级',alchemy:'挨奇术 +1 级，最多 2 个',vault:'只能挨着通路放',access:'要和女王在同一趟都走得到，先进这间再打女王；离开就塌',architect:'打掉他能放奖励房，但会多塌不少，他也会搬家',...Object.fromEntries(REWARD.slice(1).map(k=>[k,'用通路接过去才能拿，离开就塌'])),legion:'挨仓库 +1 级',steel:'通电 +1 级'};
 function info(B,K,t,R){
   const e=$('info');
-  if(sel<0||!B[sel]||st.phase==='run'&&!editing){e.innerHTML=`<span class="dim">${editing?'正在改棋盘：把房间拖到格子上，拖出棋盘就删掉，点一下房间可以改等级。改动不算坍塌。':st.phase==='run'?(trip()?'箭头是走法，数字是先后。回来后点塌掉的格子，走法会自动收起。':'')+'走得到的奖励房离开时必塌，已自动标好。':plans.length?'绿框是要放的卡，数字是顺序；带锁的房间用防塌纹章。':demo?'现在是示例，点“清空棋盘”换成你自己的。':'拖动可以挪位置，拖出棋盘就删掉；点一下房间可以改等级。'}${st.phase==='run'&&!editing?'点错了可以撤销，或点“改棋盘”。':'两格之间有亮条才走得通；变淡的房间从入口走不到。'}</span>`;return}
+  if(sel<0||!B[sel]||st.phase==='run'){e.innerHTML=`<span class="dim">${st.phase==='run'?(trip()?'箭头是走法，数字是先后。回来后点塌掉的格子，走法会自动收起。':'')+'走得到的奖励房离开时必塌，已自动标好。':plans.length?'绿框是要放的卡，数字是顺序；带锁的房间用防塌纹章。':demo?'现在是示例，点“清空棋盘”换成你自己的。':'拖动可以挪位置，拖出棋盘就删掉；点一下房间可以改等级。'}${st.phase==='run'?'':'两格之间有亮条才走得通；变淡的房间从入口走不到。'}</span>`;return}
   const k=K[sel];
   e.innerHTML=`<b>${road(B[sel])?'通路':T[k][2]}</b>${t[sel]&&k!=='vault'?`，${t[sel]} 级`:''}${R[sel]?'':'，从入口走不到'}<br><span class="dim">${road(B[sel])?'通路卡不能旋转，出口要对着另一条通路':HOW[k]||''}</span>`+
   (t[sel]&&k!=='vault'?`<div class="chips" style="margin-top:8px">${[0,1,2,3,4].map(v=>`<button data-v="${v}" aria-pressed="${(st.F[sel]||0)===v}">${v?v+' 级':'自动'}</button>`).join('')}</div>`:'')}
@@ -284,7 +281,7 @@ function reward(k,i){ // 奖励房放上棋盘；当场就进得去的，离开�
   st.old.B[i]=st.B[i]=k;st.old.F[i]=st.F[i]=0;st.pick='';
   if(k!=='architect'&&analyse(st.old.B,st.old.F).R[i])collapse(i)}
 $('board').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
-  if(st.phase==='run'&&!editing){if(st.kill&&st.pick&&!st.B[i])change(()=>reward(st.pick,i));else if(st.old.B[i])change(()=>collapse(i));return}
+  if(st.phase==='run'){if(st.kill&&st.pick&&!st.B[i])change(()=>reward(st.pick,i));else if(st.old.B[i])change(()=>collapse(i));return}
   if(plans.length){sel=-1;plans=[];render();return}
   if(st.B[i]&&st.brush){sel=sel===i?-1:i;render();return}
   if(st.B[i]||st.brush)change(()=>put(st.brush,i))};
@@ -304,7 +301,7 @@ addEventListener('pointerdown',e=>{
   dragged=false;if(e.button||e.pointerType==='touch')return;
   const b=e.target.closest('#board [data-i],#roads [data-k],#brush [data-k],#cardroads [data-k],#cards [data-k],#rewardlist [data-k],#hand [data-k]');if(!b)return;
   const d={x:e.clientX,y:e.clientY,from:b.parentElement.id};
-  if(d.from==='board'){d.at=+b.dataset.i;if(plans.length||st.phase==='run'&&!editing)return;d.k=st.B[d.at]}
+  if(d.from==='board'){d.at=+b.dataset.i;if(plans.length||st.phase==='run')return;d.k=st.B[d.at]}
   else if(d.from==='hand'){d.at=b.dataset.k;d.k=st.hand[+d.at]}
   else d.k=b.dataset.k;
   if(d.k)drag=d});
@@ -375,9 +372,7 @@ function show(){
 for(const x of['out','route']){$(x).onpointerover=e=>{unmark();const c=e.target.closest('[data-c]');if(c)document.querySelector(`#board [data-i="${c.dataset.c}"]`)?.classList.add('over')};$(x).onpointerleave=unmark}
 $('back').onclick=()=>{plans=[];render()};
 // 主按钮跟着流程走：算摆法 → 放好了 → 标完坍塌
-$('edit').onclick=()=>{editing=true;sel=-1;render()};
 $('main').onclick=()=>{
-  if(editing){editing=false;sel=-1;return render()}
   if(st.phase==='run')return change(()=>Object.assign(st,{phase:'plan',old:null,kill:null,pick:''}));
   const P=plans[pi];
   if(P)return change(()=>{const R=analyse(P.B,P.F).R,{left,locks,extra}=spend(P);
