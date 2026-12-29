@@ -113,16 +113,16 @@ fn as_short_as_trying_every_order() {
     assert_eq!(route(&b, &AUTO).walk.len() - 1, best);
 }
 
-/// 玩家报告：工坊上方的佳华尼的宝库在游戏里是连通的。
+/// 玩家报告：奖励房挨着工坊是连通的，两间奖励房挨着也连通。
 #[test]
 fn reward_rooms_open_from_the_room_beside_them() {
     let mut c = trunk(5);
     c.extend([(66, SMITHY), (65, GOLEM), (56, RUNE), (55, TABLET)]);
     let b = board(&c);
     let a = analyse(&b, &AUTO);
-    assert_eq!(a.doors[56], SOUTH);
-    assert!(!a.reach[55], "奖励房之间不当连通");
-    assert_eq!(check_walk(&b), [66, 65, 56]);
+    assert_eq!(a.doors[56], SOUTH | WEST);
+    assert_eq!(a.doors[55], EAST);
+    assert_eq!(check_walk(&b), [66, 65, 56, 55]);
     // 不能从奖励房往外接房间。
     assert!(!can_place(&b, &a.kinds, VAULT, 46));
 }

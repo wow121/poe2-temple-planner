@@ -138,10 +138,9 @@ fn linked(a: u8, b: u8, dir: u8) -> bool {
         // 发电机只认正对着它的通路出口，其他房间贴着通路就行。
         (true, false) => b != GENERATOR || exits(a) & dir != 0,
         (false, true) => a != GENERATOR || exits(b) & opposite(dir) != 0,
-        (false, false) if a == ARCHITECT || b == ARCHITECT => a != GENERATOR && b != GENERATOR,
-        // 奖励房挨着普通房间就通（玩家在游戏里确认过工坊）。两间奖励房之间没有依据，先当不通。
-        (false, false) if is_reward(a) || is_reward(b) => {
-            is_reward(a) != is_reward(b) && a != GENERATOR && b != GENERATOR
+        // 建筑师和奖励房挨着什么房间都通，奖励房之间也通（玩家在游戏里确认过）。
+        (false, false) if [a, b].iter().any(|&k| k == ARCHITECT || is_reward(k)) => {
+            a != GENERATOR && b != GENERATOR
         }
         (false, false) => interacts(a, b),
     }
