@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icons/atziri.webp">
 <title>神庙摆卡助手</title>
 <meta name="description" content="流放之路2 瓦尔神庙摆卡求解器：画出现有房间，选手上的卡，算出每张放哪格、先放哪张。">
 <style>
@@ -16,17 +17,21 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulat
 button:focus-visible,textarea:focus-visible{outline:3px solid var(--jade);outline-offset:1px}
 #wrap{position:relative;aspect-ratio:1;max-width:760px;margin:0 auto}
 #board{position:absolute;left:50%;top:50%;width:63.6%;height:77.8%;transform:translate(-50%,-50%) rotate(45deg);display:grid;grid-template:repeat(11,minmax(0,1fr))/repeat(9,minmax(0,1fr));gap:3px}
-#board button{padding:0;border-radius:4px;background:var(--cell);font-size:14px;font-weight:600;position:relative;color:var(--dark)}
-#board .t,#board .out{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.1;transform:rotate(-45deg);white-space:nowrap}
-#board .out{position:static;color:var(--sand);font-size:15px}
-#board small{display:block;font-size:13px;font-weight:500;line-height:1}
+#board button{padding:0;border-radius:4px;background:var(--cell);position:relative;color:var(--ink)}
+#board .room{background:color-mix(in srgb,var(--c) 34%,#1d0609);box-shadow:inset 0 0 0 2px var(--c)}
+#board .path{background:var(--sand);color:var(--dark)}
+#board .t,#board .out{position:absolute;inset:0;display:grid;place-content:center;transform:rotate(-45deg);font-size:14px;font-weight:600}
+#board .t img{width:46px;height:46px;margin:-6px}
+#board s{position:absolute;right:-2px;bottom:-2px;transform:rotate(-45deg);text-decoration:none;font:700 13px/18px system-ui;width:18px;border-radius:9px;background:var(--dark);color:var(--ink)}
+em{font:700 20px/1 system-ui;font-style:normal}
+#board .out{position:static;white-space:nowrap;color:var(--sand);font-size:15px}
+#board .out img{width:64px;height:64px;margin:-10px}
 #board svg{position:absolute;inset:0;width:100%;height:100%}
 #board .far{opacity:.5}
 #board .new{outline:3px solid var(--jade);outline-offset:-1px;z-index:1}
 #board i{position:absolute;top:-5px;left:-5px;background:var(--jade);color:var(--dark);font:700 13px/20px system-ui;min-width:20px;padding:0 4px;border-radius:10px;transform:rotate(-45deg);z-index:2}
-#board .lock{left:auto;right:-5px;background:var(--ink)}
+#board .lock{left:auto;right:-8px;top:-8px;padding:0;background:none}#board .lock img{width:28px;height:28px;display:block}
 #board .sel{outline:3px solid #fff;z-index:2}
-#board .x,#board .gone .t{color:var(--ink)}
 #board .fell{outline:3px dashed #ff8f86;outline-offset:-3px}
 #board .fell .t{font-size:13px}
 [hidden],[data-phase=run] .plan,body:not([data-phase=run]) .run,[data-phase=run] #out,[data-phase=place] .plan{display:none}
@@ -35,23 +40,28 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--jade);outlin
 #flow .on{background:var(--ink);color:var(--dark);font-weight:700}
 .tile{display:inline-block;width:26px;height:26px;margin:0 6px;background:var(--sand);transform:rotate(45deg);vertical-align:middle}
 .tile svg{display:block}
-.tiles{margin-bottom:8px}.tiles button{border:0;padding:0 6px;min-width:48px}
+.tiles{margin-bottom:6px}.tiles button{padding:0;width:50px}.tiles .tile,.icons .tile{margin:0}.icons .tile{display:block;margin:10px auto}
 u{cursor:default;text-underline-offset:4px;text-decoration-style:dotted}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips button,.act{min-height:44px;padding:4px 12px;border-radius:8px;background:var(--cell);font-size:15px}
-.chips button{border-left:8px solid var(--c,var(--cell))}
-#ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-50%);padding:8px 14px;border-radius:8px;background:var(--ink);color:var(--dark);font-weight:600}
+.chips button,.act{min-height:44px;padding:4px 14px;border-radius:8px;background:var(--cell);font-size:15px}
+.chips button:hover,.act:hover:enabled{background:#6a222b}
+.chips img{width:46px;height:46px;display:block;margin:auto}
+.icons button{width:64px;padding:4px 0 6px}
+.icons small{display:block;font-size:13px;line-height:1.2;white-space:nowrap}
+.icons em{display:grid;place-content:center;height:46px}
+.lab{display:inline-flex;align-items:center;gap:6px;margin-right:12px;vertical-align:middle}.lab img{width:34px;height:34px;margin:-4px 0}
+#ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-50%)}#ghost img{width:56px;height:56px}#ghost em{font-size:32px}
 .dragging,.dragging *{cursor:grabbing!important;user-select:none}
 #board .over,#hand.over{outline:4px solid #fff;z-index:3}
 .chips [aria-pressed=true]{background:var(--ink);color:var(--dark)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .go{background:var(--jade);color:var(--dark);font-weight:700;font-size:18px;min-height:52px;padding:0 28px;border-radius:8px}
 .act:disabled,.go:disabled{opacity:.45;cursor:default}
-#hand{min-height:52px;background:var(--deep);border-radius:8px;padding:4px 8px;margin-bottom:10px;align-items:center}
+#hand{min-height:82px;background:var(--deep);border-radius:8px;padding:4px 8px;margin-bottom:10px;align-items:center}
 ol{margin:8px 0;padding:0;list-style:none}
 li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid #6b2a31}
 li b:first-child{background:var(--jade);color:var(--dark);border-radius:14px;height:28px;text-align:center;line-height:28px}
-li span{display:block;color:var(--dim);font-size:14px}
+li div>span{display:block;color:var(--dim);font-size:14px}
 #info{background:var(--deep);border-radius:8px;padding:10px 12px;margin-top:10px;min-height:48px}
 textarea{width:100%;font:16px/1.4 monospace;background:var(--deep);color:var(--ink);border:1px solid #8a4a4c;border-radius:8px;padding:8px;margin:8px 0}
 summary{min-height:44px;line-height:44px;cursor:pointer}
@@ -67,17 +77,17 @@ summary{min-height:44px;line-height:44px;cursor:pointer}
 </div>
 <div>
 <section class="run" id="kill"><h2>这趟打死建筑师了吗？</h2>
-<div class="chips"><button id="killed" aria-pressed="false" style="--c:#fff">打死了</button></div>
+<div class="chips"><button id="killed" aria-pressed="false">打死了</button></div>
 <div id="rewards"><p style="margin-top:10px">把你在他的控制台里选的奖励房，拖到游戏里放的那几格。再把建筑师拖到他的新位置。</p>
-<div class="chips" id="rewardlist"></div>
+<div class="chips icons" id="rewardlist"></div>
 <p class="dim" style="margin-top:8px"><span id="tip"></span>控制台给的格子里，挑离通路近的。下一轮算摆法时会把路往奖励房接。</p></div></section>
 <section class="run"><h2>点掉塌了的格子</h2>
 <p>点一次：还连着别处的房间会变成通路，其余变成空格。和游戏里不一样就再点一次改成空格，再点一次恢复。</p>
 <p class="dim">平时大约塌一成，打死建筑师或女王大约塌三成。标完点棋盘下面的按钮，进入下一轮选卡。</p></section>
 <section id="out" aria-live="polite"></section>
-<section class="plan"><h2>手上的卡：拖进框里，或点一下</h2><div class="chips" id="hand"></div><div class="chips tiles" id="cardroads"></div><div class="chips" id="cards"></div></section>
+<section class="plan"><h2>手上的卡：拖进框里，或点一下</h2><div class="chips icons" id="hand"></div><div class="chips tiles" id="cardroads"></div><div class="chips icons" id="cards"></div></section>
 <section class="plan"><h2>这座神庙的目标</h2><div class="chips" id="goals"></div></section>
-<section class="plan"><h2>现有房间：拖到棋盘上，或选中后点格子</h2><div class="chips tiles" id="roads"></div><div class="chips" id="brush"></div></section>
+<section class="plan"><h2>现有房间：拖到棋盘上，或选中后点格子</h2><div class="chips tiles" id="roads"></div><div class="chips icons" id="brush"></div></section>
 <details><summary>存档码（换设备或分享给别人）</summary>
 <label for="code" class="dim">9 行 9 列，一字一格。粘贴后点“读入”。</label>
 <textarea id="code" rows="10" spellcheck="false"></textarea>
@@ -85,7 +95,7 @@ summary{min-height:44px;line-height:44px;cursor:pointer}
 <details><summary>规则依据和不确定的地方</summary>
 <p class="dim">房间升级关系来自 1.0 的公开房间数据。摆放规则参考 PoE2 Wiki 和 <a href="https://github.com/ex3ma1/atziri-temple-assistant" style="color:inherit">Atziri Temple Assistant</a> 整理的资料：通路卡不能旋转，至少一个出口要对着已有通路，也不能从房间往外接；发电机要正对通路出口。</p>
 <p class="dim">还不确定的：指挥官要几个护卫间、发电范围（按 3/4/5 步算，电沿相邻通路传）、同一房间旁能接几个同类房间。推荐按目标打分搜出来，不保证绝对最优，也不预测坍塌。游戏里某格放不了时，用“放不了”标上那格再算一次。</p></details>
-<p class="dim" style="margin-top:14px">玩家自制，与 Grinding Gear Games 无关。<a href="https://github.com/wow121/poe2-temple-planner" style="color:inherit">源代码</a></p>
+<p class="dim" style="margin-top:14px">玩家自制，与 Grinding Gear Games 无关，游戏图标版权归其所有。<a href="https://github.com/wow121/poe2-temple-planner" style="color:inherit">源代码</a></p>
 </div></main>
 <script type="module">
 const T={ // id:[码,短名,全名,颜色,是否可作手牌]
@@ -107,7 +117,11 @@ for(const c in SHAPE){T[c]=[c,'','通路','#dcbb8a',1];ID[c]=32+SHAPE[c];NAMES[I
 const REWARD=['access','extraction','currency','lineage','unique','tablet','rune','restricted'];
 const road=c=>c==='path'||c in SHAPE;
 const lines=(m,w=11)=>`<svg viewBox="0 0 40 40" aria-hidden="true"><path d="${[[1,'M20 20V0'],[2,'M20 20H40'],[4,'M20 20V40'],[8,'M20 20H0']].filter(x=>m&x[0]).map(x=>x[1]).join('')}" stroke="#7a4f1c" stroke-width="${w}" fill="none"/><circle cx="20" cy="20" r="${w/2}" fill="#7a4f1c"/></svg>`;
-const label=c=>c in SHAPE?`<span class="tile">${lines(SHAPE[c])}</span>`:T[c][2];
+// 图标是游戏原图，文件名就是房间代号；没有图标的给个字
+const full=c=>c==='up'?'升级纹章':c===''?'擦除':c==='blocked'?'放不了':road(c)?'通路':T[c][2];
+const ico=c=>c in SHAPE?`<span class="tile">${lines(SHAPE[c])}</span>`:c==='path'||c===''||c==='blocked'||c==='restricted'?`<em>${{path:'路',blocked:'✕',restricted:'?'}[c]||'⌫'}</em>`:`<img src="icons/${c}.webp" alt="" draggable="false" decoding="sync">`;
+const label=c=>`<span class="lab">${ico(c)}${full(c)}</span>`;
+const card=(c,name)=>ico(c)+(c in SHAPE?'':`<small>${name||({up:'升级','':'擦除',blocked:'放不了',path:'不明的路'}[c]??T[c][1])}</small>`);
 const GOALS={money:'赚通货',atziri:'冲阿兹里',loot:'刷怪爆装',xp:'练级'};
 // Rust 求解器（src/wasm.rs）的接口，编号按 T 的顺序从 1 开始，0 是空格，通路是 32+出口
 let wasm;
@@ -151,28 +165,29 @@ const arr=a=>Array.isArray(a)&&a.length===N,cells=a=>arr(a)&&a.every(x=>x===''||
 const valid=s=>s&&cells(s.B)&&arr(s.F)&&Array.isArray(s.hand)&&s.hand.every(c=>T[c]&&T[c][4])&&GOALS[s.goal]&&(s.phase!=='run'||s.old&&cells(s.old.B)&&arr(s.old.F));
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}};
 const change=f=>{hist.push(JSON.stringify(st));if(hist.length>60)hist.shift();demo=false;f();plans=[];sel=-1;render()};
-function chips(el,list,on){$(el).innerHTML=list.map(([k,n,c,p])=>`<button data-k="${k}" ${k in SHAPE?'aria-label="通路"':''} ${p===undefined?'':`aria-pressed="${p}"`} style="--c:${c}">${n}</button>`).join('');$(el).onclick=e=>{const b=e.target.closest('button');if(b)on(b.dataset.k)}}
-const col=k=>k in SHAPE?'transparent':T[k][3];
+function chips(el,list,on){$(el).innerHTML=list.map(([k,n,p,t])=>`<button data-k="${k}" title="${t||n}" ${p===undefined?'':`aria-pressed="${p}"`}>${n}</button>`).join('');$(el).onclick=e=>{const b=e.target.closest('button');if(b)on(b.dataset.k)}}
+const tile=(k,p,name)=>[k,card(k,name),p,name||full(k)];
 const fell=i=>st.phase==='run'&&st.old.B[i]!==st.B[i];
 function render(){
   const P=plans[pi],run=st.phase==='run',B=P?P.B:st.B,F=P?P.F:st.F,{K,t,R}=analyse(B,F),no={};
   if(P)P.steps.forEach((s,n)=>no[s.i]=(no[s.i]?no[s.i]+'·':'')+(n+1));
   document.body.dataset.phase=run?'run':P?'place':'plan';
-  $('board').innerHTML='<b class="out" style="grid-area:1/5">女王</b>'+B.map((b,i)=>{
+  $('board').innerHTML=`<b class="out" style="grid-area:1/5" title="阿兹里的殿堂">${ico('atziri')}</b>`+B.map((b,i)=>{
     const k=road(b)?b:K[i],d=T[k],gone=fell(i);
-    return`<button data-i="${i}" style="grid-area:${(i/9|0)+2}/${i%9+1};${k?`background:${d[3]}`:''}" class="${[k&&k!=='blocked'&&!R[i]?'far':'',no[i]?'new':'',sel===i?'sel':'',k==='blocked'?'x':'',gone?'fell':'',gone&&!b?'gone':''].join(' ')}" aria-label="第 ${(i/9|0)+1} 行第 ${i%9+1} 列：${k?d[2]+(t[i]?' '+t[i]+' 级':''):'空'}${gone?'，已塌':''}">${b in SHAPE?lines(SHAPE[b]):''}<span class="t">${gone&&!b?'塌':k?d[1]:''}${t[i]&&k!=='vault'?`<small>${t[i]}级</small>`:''}</span>${no[i]?`<i>${no[i]}</i>`:''}${P&&P.lock===i?'<i class="lock">锁</i>':''}</button>`}).join('')+'<b class="out" style="grid-area:11/5">入口</b>';
+    const name=k?full(k)+(t[i]&&k!=='vault'?` ${t[i]} 级`:''):'空',say=name+(gone?'，已塌':'');
+    return`<button data-i="${i}" style="grid-area:${(i/9|0)+2}/${i%9+1};${k?`--c:${d[3]}`:''}" class="${[k?road(k)?'path':'room':'',k&&k!=='blocked'&&!R[i]?'far':'',no[i]?'new':'',sel===i?'sel':'',gone?'fell':''].join(' ')}" title="${k||gone?say:''}" aria-label="第 ${(i/9|0)+1} 行第 ${i%9+1} 列：${say}">${b in SHAPE?lines(SHAPE[b]):''}<span class="t">${gone&&!b?'塌':k&&!(b in SHAPE)?ico(k):''}</span>${t[i]&&k!=='vault'?`<s>${t[i]}</s>`:''}${no[i]?`<i>${no[i]}</i>`:''}${P&&P.lock===i?`<i class="lock">${ico('lock')}</i>`:''}</button>`}).join('')+'<b class="out" style="grid-area:11/5">入口</b>';
   const pick=k=>{st.brush=k;sel=-1;save();render()},add=k=>{if(st.hand.length<9)change(()=>st.hand.push(k))};
-  chips('roads',Object.keys(SHAPE).map(k=>[k,label(k),'transparent',st.brush===k]),pick);
-  chips('brush',[...PIECES.map(k=>[k,k==='blocked'?'放不了':T[k][2],T[k][3],st.brush===k]),['path','形状不明的路','#dcbb8a',st.brush==='path'],['','擦除','transparent',st.brush==='']],pick);
-  chips('hand',[...st.hand.map((c,i)=>[i,label(c)+' ×',col(c)]),...Array.from({length:st.ups},(_,i)=>['u'+i,'升级纹章 ×','#3fe0b0'])],k=>change(()=>k[0]==='u'?st.ups--:st.hand.splice(+k,1)));
+  chips('roads',Object.keys(SHAPE).map(k=>tile(k,st.brush===k)),pick);
+  chips('brush',[...PIECES,'path',''].map(k=>tile(k,st.brush===k)),pick);
+  chips('hand',[...st.hand.map((c,i)=>[i,card(c),undefined,`去掉这张${full(c)}`]),...Array.from({length:st.ups},(_,i)=>['u'+i,card('up'),undefined,'去掉这个升级纹章'])],k=>change(()=>k[0]==='u'?st.ups--:st.hand.splice(+k,1)));
   if(!st.hand.length&&!st.ups)$('hand').innerHTML='<span class="dim">把这轮发的卡拖进来，或点一下下面的卡。</span>';
-  chips('cardroads',Object.keys(SHAPE).map(k=>[k,label(k),'transparent']),add);
-  chips('cards',[...CARDS.map(k=>[k,T[k][2],T[k][3]]),['up','升级纹章','#3fe0b0']],k=>{if(k!=='up')add(k);else if(st.ups<3)change(()=>st.ups++)});
+  chips('cardroads',Object.keys(SHAPE).map(k=>tile(k)),add);
+  chips('cards',[...CARDS,'up'].map(k=>tile(k)),k=>{if(k!=='up')add(k);else if(st.ups<3)change(()=>st.ups++)});
   const arch=run&&(st.kill||st.B.includes('architect'));$('kill').hidden=!arch;$('rewards').hidden=!st.kill;
   $('killed').setAttribute('aria-pressed',!!st.kill);
-  chips('rewardlist',[...REWARD,'architect'].map(k=>[k,k==='architect'?'建筑师的新位置':T[k][2],T[k][3],st.pick===k]),k=>{st.pick=st.pick===k?'':k;save();render()});
+  chips('rewardlist',[...REWARD,'architect'].map(k=>tile(k,st.pick===k,k==='architect'?'新位置':'')),k=>{st.pick=st.pick===k?'':k;save();render()});
   $('tip').textContent=st.goal==='atziri'?'要打女王，谒见厅必选（神庙 75 级以上才给）。':'优先选萃取厅、琪莎拉的宝库、敬畏宝库；想打女王就带上谒见厅。';
-  chips('goals',Object.entries(GOALS).map(([k,g])=>[k,g,'transparent',st.goal===k]),k=>change(()=>st.goal=k));
+  chips('goals',Object.entries(GOALS).map(([k,g])=>[k,g,st.goal===k]),k=>change(()=>st.goal=k));
   document.querySelectorAll('#flow b').forEach((e,n)=>e.className=n===(run?2:P?1:0)?'on':'');
   const n=run?st.B.filter((_,i)=>fell(i)).length:0;
   $('main').textContent=busy?'正在算…':run?(n?`塌了 ${n} 格，开始下一轮`:'一格没塌，开始下一轮'):P?'照着放好了，去刷神庙':'算摆法';
@@ -182,7 +197,7 @@ function render(){
 const HOW={garrison:'挨指挥官、仓库各 +1 级；挨密探变毒蛇亲卫，挨义体变钢肤营区',commander:'挨 2 个护卫间到 2 级，3 个到 3 级',armoury:'挨铁匠、炼金各 +1 级',spymaster:'相邻不加级，击败其他密探才升，请手动设等级',smithy:'挨魔像 +1 级，通电 +1 级',golem:'只靠通电，最多 2 个发电机',generator:'必须正对通路的出口；挨奇术、祭坛各 +1 级',synth:'挨外科 +1 级，通电 +1 级',surgeon:'等级跟随旁边的义体研究所',thaum:'等级跟随旁边的祭坛',altar:'用献祭卡升级，请手动设等级；全庙限 1 个',corrupt:'挨奇术、祭坛各 +1 级',alchemy:'挨奇术 +1 级，最多 2 个',vault:'只能挨着通路放',access:'要和女王在同一趟都走得到，先进这间再打女王；离开就塌',architect:'打掉他能放奖励房，但会多塌不少，他也会搬家',...Object.fromEntries(REWARD.slice(1).map(k=>[k,'用通路接过去才能拿，离开就塌'])),legion:'挨仓库 +1 级',steel:'通电 +1 级'};
 function info(B,K,t,R){
   const e=$('info');
-  if(sel<0||!B[sel]||st.phase==='run'){e.innerHTML=`<span class="dim">${st.phase==='run'?'走得到的奖励房离开时必塌，已自动标好。':plans.length?'绿框是要放的卡，数字是顺序；“锁”是最值得用防坍塌纹章的房间。':demo?'现在是示例，点“清空棋盘”换成你自己的。':'拖动可以挪位置，拖出棋盘就删掉；点一下房间可以改等级。'}${st.phase==='run'?'':'变淡的房间从入口走不到。'}</span>`;return}
+  if(sel<0||!B[sel]||st.phase==='run'){e.innerHTML=`<span class="dim">${st.phase==='run'?'走得到的奖励房离开时必塌，已自动标好。':plans.length?'绿框是要放的卡，数字是顺序；带锁图标的房间最值得用防坍塌纹章。':demo?'现在是示例，点“清空棋盘”换成你自己的。':'拖动可以挪位置，拖出棋盘就删掉；点一下房间可以改等级。'}${st.phase==='run'?'':'变淡的房间从入口走不到。'}</span>`;return}
   const k=K[sel];
   e.innerHTML=`<b>${road(B[sel])?'通路':T[k][2]}</b>${t[sel]&&k!=='vault'?`，${t[sel]} 级`:''}${R[sel]?'':'，从入口走不到'}<br><span class="dim">${road(B[sel])?'通路卡不能旋转，出口要对着另一条通路':HOW[k]||''}</span>`+
   (t[sel]&&k!=='vault'?`<div class="chips" style="margin-top:8px">${[0,1,2,3,4].map(v=>`<button data-v="${v}" aria-pressed="${(st.F[sel]||0)===v}">${v?v+' 级':'自动'}</button>`).join('')}</div>`:'')}
@@ -231,7 +246,7 @@ addEventListener('pointermove',e=>{
   if(!drag)return;
   if(!dragged){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
     dragged=true;document.body.classList.add('dragging');
-    const g=document.createElement('div');g.id='ghost';g.innerHTML=drag.k==='up'?'升级纹章':label(drag.k);document.body.append(g)}
+    const g=document.createElement('div');g.id='ghost';g.innerHTML=ico(drag.k);document.body.append(g)}
   $('ghost').style.left=e.clientX+'px';$('ghost').style.top=e.clientY+'px';
   unmark();const z=zone(e);z.el?.classList.add('over')});
 addEventListener('pointerup',e=>{
@@ -265,7 +280,7 @@ function explain(P){ // 逐步重放，说清每一步带来什么
       else if(b.t[i]!==a.t[i])o.push(`${T[b.K[i]][2]} ${a.t[i]}→${b.t[i]} 级`);
       if(!a.R[i]&&b.R[i]&&!road(B[i]))o.push(`连通${T[b.K[i]][2]}`)}
     if(!b.R[s.i])o.push('暂时从入口走不到');
-    return`<li data-c="${s.i}"><b>${n+1}</b><div><strong>${s.up?`升级纹章用在${T[b.K[s.i]][2]}`:road(s.c)?'通路 '+label(s.c):label(s.c)}</strong><span>${o.join('；')||(road(s.c)?'往外开路，给后面的房间留位置':'先占位，等相邻的房间来升级')}</span></div></li>`}).join('')}
+    return`<li data-c="${s.i}"><b>${n+1}</b><div><strong>${s.up?`${label('up')} 用在${label(b.K[s.i])}`:label(s.c)}</strong><span>${o.join('；')||(road(s.c)?'往外开路，给后面的房间留位置':'先占位，等相邻的房间来升级')}</span></div></li>`}).join('')}
 function show(){
   const P=plans[pi],w=P.wish;
   render();
@@ -278,8 +293,8 @@ function show(){
   (plans.length>1?`<div class="chips" id="tabs">${plans.map((_,i)=>`<button data-p="${i}" aria-pressed="${i===pi}">${i?'备选 '+i:'推荐'}</button>`).join('')}</div>`:'')+
   `<ol>${explain(P)}</ol>`+
   (trip.length?`<p><b>这趟进去：</b>${trip.join('；')}。</p>`:'')+
-  (P.left.length?`<p class="mix"><b>不放：</b>${P.left.map(label).join('、')}。放不下，或会拖累现有房间。</p>`:'')+
-  (w.length?`<p><b>下轮想要：</b>${w.map(x=>`<u data-c="${x.i}">${T[x.c][2]}</u>`).join('、')} <span class="dim">（指上去看位置）</span></p>`:'');
+  (P.left.length?`<p class="mix"><b>不放：</b>${P.left.map(label).join('')}。放不下，或会拖累现有房间。</p>`:'')+
+  (w.length?`<p><b>下轮想要：</b>${w.map(x=>`<u data-c="${x.i}">${label(x.c)}</u>`).join('')} <span class="dim">（指上去看位置）</span></p>`:'');
   if($('tabs'))$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){pi=+b.dataset.p;show()}}}
 $('out').onpointerover=e=>{unmark();const c=e.target.closest('[data-c]');if(c)document.querySelector(`#board [data-i="${c.dataset.c}"]`).classList.add('over')};
 $('out').onpointerleave=unmark;

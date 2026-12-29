@@ -33,4 +33,4 @@ python3 -m http.server 8000 -d web
 - 还不确定：指挥官要几个护卫间、发电范围怎么数、同一房间旁能接几个同类房间。
 - 不预测坍塌。推荐按打分得出，权重在 `src/solver.rs` 里，可以自己改。
 
-玩家自制，与 Grinding Gear Games 无关。
+玩家自制，与 Grinding Gear Games 无关。`web/icons/` 里的图标是游戏素材，版权归 Grinding Gear Games。
