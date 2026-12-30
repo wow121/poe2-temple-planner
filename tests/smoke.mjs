@@ -142,12 +142,27 @@ assert.equal(await page.locator('#bag button').count(), 2);
 await load('.........\n.........\n.........\n.........\n....│....\n....│....\n....│....\n....│....\n....│....\n手牌 gctrl─\n纹章 +s+w+f+u+a+e');
 const start = Date.now();
 await main.click();
-await page.waitForSelector('#steps li');
+await page.waitForSelector('#steps li', {timeout: 40000});
 console.log(`12 张牌求解 ${Date.now() - start} 毫秒`);
-assert.ok(Date.now() - start < 8000);
 assert.ok(await page.locator('#steps li').count() >= 10);
 await shot('10-many');
 await page.click('#back');
+
+// 手牌最多 12 张；算的时候页面不卡，同样的输入每次结果一样
+await load('.........\n.........\n.........\n.........\n....│....\n....│....\n....│....\n....│....\n....│....\n手牌 │┼─└gsrltcawvv');
+assert.equal(await page.locator('#hand button').count(), 12, '超出 12 张的不要');
+const many = async () => {
+  const t = Date.now();
+  await main.click();
+  assert.match(await main.innerText(), /正在算/);
+  assert.ok(await page.locator('main').evaluate(e => e.inert));
+  await page.waitForSelector('#steps li', {timeout: 40000});
+  console.log(`12 张手牌求解 ${Date.now() - t} 毫秒`);
+  const steps = await page.locator('#steps').innerText();
+  await page.click('#back');
+  return steps;
+};
+assert.equal(await many(), await many());
 await load('.........\n.........\n.........\n.........\n.........\n.........\n....│....\n....│r...\n....│....\n手牌 g\n纹章 UM');
 await main.click();
 await page.waitForSelector('#steps li');

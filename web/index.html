@@ -124,7 +124,7 @@ architect:['A','建筑','建筑师殿堂','#fff',0],access:['K','谒见','皇家
 atziri:['Z','女王','阿兹里的殿堂','#fff',0],blocked:['#','✕','放不了的格子','#26070c',0],
 /* 占位，只为和 Rust 编号对齐 */legion:['','亲卫','毒蛇亲卫','#e58f6a',0],steel:['','钢肤','钢肤营区','#e58f6a',0],
 currency:['1','通货','琪莎拉的宝库（通货）','#ffe066',0],lineage:['2','宝石','敬畏宝库（传承宝石）','#ffe066',0],extraction:['3','萃取','萃取厅','#ffe066',0],unique:['4','传奇','古藏宝库（传奇）','#ffe066',0],tablet:['5','石板','石板研究宝库','#ffe066',0],rune:['6','符文','佳华尼的宝库（符文）','#ffe066',0]};
-const N=81,FOYER=76;
+const N=81,FOYER=76,HAND=12; // HAND：手牌上限
 // 通路形状：字符 → 出口（上1 右2 下4 左8）。棋盘在页面上顺时针转了 45 度，和游戏一样，上变成右上
 const SHAPE={'│':5,'─':10,'└':3,'┌':6,'┐':12,'┘':9,'┬':14,'┤':13,'┴':11,'├':7,'┼':15};
 const NAMES=['',...Object.keys(T)],ID=Object.fromEntries(NAMES.map((k,i)=>[k,i]));
@@ -143,15 +143,20 @@ const label=c=>`<span class="lab">${ico(c)}${full(c)}</span>`;
 const card=(c,name)=>ico(c)+(c in SHAPE?'':`<small>${name||(med(c)?medRoom(c)?T[medRoom(c)][1]:med(c)[0]:{'':'擦除',blocked:'放不了',path:'不明的路'}[c]??T[c][1])}</small>`);
 const GOALS={money:'赚通货',atziri:'冲阿兹里',loot:'刷怪爆装',xp:'练级'};
 // Rust 求解器（src/wasm.rs）的接口，编号按 T 的顺序从 1 开始，0 是空格，通路是 32+出口
-let wasm;
+let wasm,worker,done;
 const input=(B,F,goal='money',ups=0,hand=[])=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).set([...B.map(k=>ID[k]),...F,Object.keys(GOALS).indexOf(goal),ups,hand.length,...hand.map(k=>ID[k])]);
 const output=()=>new Uint8Array(wasm.memory.buffer,wasm.buffer(),2048).slice();
 function analyse(B,F){input(B,F);wasm.analyse_board();const o=output();return{K:[...o.slice(0,N)].map(x=>NAMES[x]),t:[...o.slice(N,2*N)],R:[...o.slice(2*N,3*N)],D:[...o.slice(3*N,4*N)]}}
 function spots(B,F,k){input(B,F,'money',0,[k]);wasm.spots_board();return[...output().slice(0,N)]}
 function route(B,F){input(B,F);wasm.route_board();const o=output(),n=o[0]+o[1]*256;return{walk:[...o.slice(2,2+n)],stops:[...o.slice(3+n,3+n+o[2+n])]}}
-function solve(B,F,hand,goal,ups){
-  input(B,F,goal,ups,hand);wasm.solve_board();
-  const o=output();let p=0;const take=n=>[...o.slice(p,p+=n)],pairs=()=>{const n=o[p++];return Array.from({length:n},()=>take(2))};
+// 牌多时要算几秒，放到后台线程，页面不卡
+const WORKER=`let w;onmessage=async({data:{code,board}})=>{if(code){w=WebAssembly.instantiate(code);return}
+const x=(await w).instance.exports,buf=()=>new Uint8Array(x.memory.buffer,x.buffer(),2048);buf().set(board);x.solve_board();postMessage(buf().slice())}`;
+function start(code){worker=new Worker(URL.createObjectURL(new Blob([WORKER],{type:'text/javascript'})));worker.postMessage({code});
+  worker.onmessage=e=>done.resolve(e.data);worker.onerror=e=>done?.reject(e)}
+async function solve(B,F,hand,goal,ups){
+  input(B,F,goal,ups,hand);const board=output();
+  const o=await new Promise((resolve,reject)=>{done={resolve,reject};worker.postMessage({board})});let p=0;const take=n=>[...o.slice(p,p+=n)],pairs=()=>{const n=o[p++];return Array.from({length:n},()=>take(2))};
   return Array.from({length:o[p++]},()=>({B:take(N).map(x=>NAMES[x]),F:take(N),left:take(o[p++]).map(x=>NAMES[x]),
     steps:pairs().map(([c,i])=>c===255?{up:1,i}:{c:NAMES[c],i}),locks:take(o[p++]),wish:pairs().map(([c,i])=>({c:NAMES[c],i}))}))}
 const $=i=>document.getElementById(i),KEY='temple-v2',PIECES=Object.keys(T).filter(k=>T[k][0]&&k!=='atziri'&&!(k in SHAPE)&&k!=='path'),CARDS=PIECES.filter(k=>T[k][4]);
@@ -168,7 +173,7 @@ function dec(txt){
   for(const l of L.slice(9)){
     if(l.startsWith('等级'))for(const m of l.matchAll(/(\d+):([1-4])/g))if(+m[1]<N)F[+m[1]]=+m[2];
     if(l.startsWith('纹章'))med=(l.slice(2).match(/\+.|[A-Z]/g)||[]).map(x=>x[0]==='+'?T[CODE[x[1]]]?.[4]&&!road(CODE[x[1]])&&'add:'+CODE[x[1]]:Object.keys(MED).find(k=>MED[k][2]===x)).filter(Boolean).slice(0,6);
-    if(l.startsWith('手牌')){const all=[...l.slice(2).trim()];hand=all.map(c=>CODE[c]).filter(c=>c&&T[c][4]).slice(0,9);lost=all.filter(c=>c==='p').length}}
+    if(l.startsWith('手牌')){const all=[...l.slice(2).trim()];hand=all.map(c=>CODE[c]).filter(c=>c&&T[c][4]).slice(0,HAND);lost=all.filter(c=>c==='p').length}}
   return{B,F,hand,med,lost}}
 const DEMO=`.........
 .........
@@ -232,7 +237,7 @@ function render(){
   if(go){const lost=go.A.K.filter((k,i)=>k&&!road(k)&&k!=='blocked'&&!go.A.R[i]);
     $('route').innerHTML='<h2>这趟怎么走</h2>'+(go.stops.length?`<p>从入口出发，按棋盘上的箭头和数字清房间。并排两条线的地方，是走进去再原路退回来。</p><div class="stops">${go.stops.map((i,n)=>`<span data-c="${i}"><b>${n+1}</b>${label(i===82?'atziri':go.A.K[i])}</span>`).join('')}</div>`:'<p>没有走得到的房间，这趟只有通路。</p>')+
       notes(st.old.B,go.A)+(lost.length?`<p class="dim">这趟走不到：${lost.map(full).join('、')}。</p>`:'')}
-  const pick=k=>{st.brush=k;sel=-1;save();render()},add=k=>{if(st.hand.length<9)change(()=>st.hand.push(k))};
+  const pick=k=>{st.brush=k;sel=-1;save();render()},add=k=>{if(st.hand.length<HAND)change(()=>st.hand.push(k))};
   chips('roads',Object.keys(SHAPE).map(k=>tile(k,st.brush===k)),pick);
   chips('brush',[...PIECES,'path',''].map(k=>tile(k,st.brush===k)),pick);
   chips('hand',st.hand.map((c,i)=>[i,card(c),undefined,`去掉这张${full(c)}`]),k=>change(()=>st.hand.splice(+k,1)));
@@ -253,7 +258,7 @@ function render(){
   chips('goals',Object.entries(GOALS).map(([k,g])=>[k,g,st.goal===k]),k=>change(()=>st.goal=k));
   document.querySelectorAll('#flow b').forEach((e,n)=>e.className=n===(run?2:P?1:0)?'on':'');
   const n=run?st.B.filter((_,i)=>fell(i)).length:0;
-  $('main').textContent=busy?'正在算…':run?(n?`塌了 ${n} 格，开始下一轮`:'一格没塌，开始下一轮'):P?'照着放好了，看刷图路线':'算摆法';
+  $('main').textContent=busy?`正在算…${st.hand.length+st.med.filter(medRoom).length>9?'牌多，要等几秒':''}`:run?(n?`塌了 ${n} 格，开始下一轮`:'一格没塌，开始下一轮'):P?'照着放好了，看刷图路线':'算摆法';
   $('main').disabled=busy||(!run&&!P&&!st.hand.length&&!st.med.some(c=>c==='up'||medRoom(c)));
   $('back').hidden=!P;$('undo').disabled=!hist.length;
   info(B,K,t,R);if(!P)$('out').innerHTML='';$('code').value=enc();save()}
@@ -323,7 +328,7 @@ addEventListener('pointerup',e=>{
       if(d.from==='board'&&old){st.B[d.at]=old;st.F[d.at]=oldTier}})}
   else if(z.hand){
     if(d.from==='hand')return;
-    if(T[d.k][4]&&st.hand.length<9)change(()=>{lift();st.hand.push(d.k)})}
+    if(T[d.k][4]&&st.hand.length<HAND)change(()=>{lift();st.hand.push(d.k)})}
   else if(!z.board&&(d.from==='board'||d.from==='hand'))change(lift)});
 addEventListener('pointercancel',endDrag);
 addEventListener('click',e=>{if(dragged){dragged=false;e.stopPropagation();e.preventDefault()}},true);
@@ -379,12 +384,14 @@ $('main').onclick=()=>{
   if(P)return change(()=>{const R=analyse(P.B,P.F).R,{left,locks,extra}=spend(P);
     Object.assign(st,{B:P.B.slice(),F:P.F.slice(),hand:[],med:left,phase:'run',old:{B:P.B.slice(),F:P.F.slice(),locks,extra}});
     st.B.forEach((k,i)=>{if(REWARD.includes(k)&&R[i])collapse(i)})});
-  busy=true;render();
-  setTimeout(()=>{try{plans=solve(st.B,st.F,[...st.hand,...st.med.map(medRoom).filter(Boolean)],st.goal,st.med.filter(c=>c==='up').length);pi=0;sel=-1}finally{busy=false}show()},30)};
+  busy=true;render();document.querySelector('main').inert=true; // 算的时候棋盘不能改
+  solve(st.B,st.F,[...st.hand,...st.med.map(medRoom).filter(Boolean)],st.goal,st.med.filter(c=>c==='up').length)
+    .then(x=>{plans=x;pi=0;sel=-1;busy=false;show()},e=>{console.error(e);busy=false;render();$('info').textContent='没算出来，请刷新页面再试。'})
+    .finally(()=>document.querySelector('main').inert=false)};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(valid(s)){const{ups=0,...o}=s;st={...fresh(),...o,med:s.med||Array(ups).fill('up')};demo=false}
   else{const v=JSON.parse(localStorage.getItem('temple-v1')); // 旧版存档：女王占过一格，通路没有形状
     if(v&&arr(v.B)){const o={...fresh(),B:v.B.map(x=>x==='atziri'?'':x),F:v.F,goal:v.goal,hand:v.hand.filter(c=>c!=='path')};if(valid(o)){st=o;demo=false}}}}catch{}
 // 不加这个，更新后 10 分钟内刷新拿到的还是旧求解器
-try{const r=await fetch('temple.wasm',{cache:'no-cache'});if(!r.ok)throw 0;wasm=(await WebAssembly.instantiate(await r.arrayBuffer())).instance.exports;render();if(demo)$('main').click()}
+try{const r=await fetch('temple.wasm',{cache:'no-cache'});if(!r.ok)throw 0;const code=await r.arrayBuffer();wasm=(await WebAssembly.instantiate(code)).instance.exports;start(code);render();if(demo)$('main').click()}
 catch(e){console.error(e);$('info').textContent='求解器没加载成功，请刷新页面。'}
 </script></body></html>
