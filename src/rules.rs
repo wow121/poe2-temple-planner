@@ -320,23 +320,23 @@ pub fn analyse(b: &Board, floor: &Board) -> Analysis {
         t[i] = fix(i, n.max(1));
     }
 
-    let open = |i: usize| kinds[i] != EMPTY && kinds[i] != BLOCKED && kinds[i] != GENERATOR;
+    let entry = !matches!(kinds[FOYER_CELL], EMPTY | BLOCKED | GENERATOR);
     let mut doors = [0u8; N];
     for i in 0..N {
         doors[i] = around(i)
             .filter(|&(j, d)| linked(kinds[i], kinds[j], d))
             .fold(0, |m, (_, d)| m | d);
-        if open(i) {
-            doors[i] |= match i {
-                FOYER_CELL => SOUTH,
-                ATZIRI_CELL => NORTH,
-                _ => 0,
-            };
-        }
+    }
+    if entry {
+        doors[FOYER_CELL] |= SOUTH;
+    }
+    // 女王门口放发电机也过得去（玩家在游戏里确认过）。
+    if !matches!(kinds[ATZIRI_CELL], EMPTY | BLOCKED) {
+        doors[ATZIRI_CELL] |= NORTH;
     }
     let mut reach = [false; N];
     let mut stack = vec![];
-    if open(FOYER_CELL) {
+    if entry {
         reach[FOYER_CELL] = true;
         stack.push(FOYER_CELL);
     }

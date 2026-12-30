@@ -64,6 +64,16 @@ fn queen_needs_the_access_chamber() {
     assert_eq!(check_walk(&board(&c)), [66, 39, ATZIRI]);
 }
 
+/// 玩家报告：女王门口是发电机，照样打得了女王。
+#[test]
+fn queen_is_reachable_through_a_generator() {
+    let mut c = trunk(1);
+    c.extend([(ATZIRI_CELL, GENERATOR), (14, ACCESS)]);
+    let b = board(&c);
+    assert_eq!(analyse(&b, &AUTO).doors[ATZIRI_CELL], NORTH | SOUTH);
+    assert_eq!(check_walk(&b), [14, ATZIRI_CELL, ATZIRI]);
+}
+
 #[test]
 fn nothing_to_visit_means_no_route() {
     assert!(route(&board(&trunk(5)), &AUTO).walk.is_empty());
