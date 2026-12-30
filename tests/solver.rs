@@ -146,7 +146,7 @@ fn architect_links_to_any_touching_room() {
 #[test]
 fn route_goal_closes_the_gap_to_the_architect() {
     // 路在第 6 行，建筑师在第 3 行：两格竖路正好接上。
-    let p = &solve(&sample(), &AUTO, &[STRAIGHT; 3], Goal::Atziri, 0, 20)[0];
+    let p = &solve(&sample(), &AUTO, &[STRAIGHT; 3], Goal::Atziri, 0, 1000)[0];
     let k = analyse(&p.board, &p.floor).kinds;
     assert_eq!(missing_paths(&k, FOYER, 22), 0);
 }
@@ -157,7 +157,7 @@ fn paths_are_never_attached_to_a_garrison() {
     let b = board([E, E, E, E, E, "...ppg...", "....ppg..", "...gp....", P]);
     let hand = [STRAIGHT, FLAT, THAUM, SMITHY, ALCHEMY, GOLEM];
     for goal in Goal::ALL {
-        for p in solve(&b, &AUTO, &hand, goal, 0, 40) {
+        for p in solve(&b, &AUTO, &hand, goal, 0, 1000) {
             let mut now = b;
             for s in &p.steps {
                 let Step::Place { card, cell } = *s else {
@@ -178,7 +178,7 @@ fn paths_are_never_attached_to_a_garrison() {
 fn builds_towards_reward_rooms_and_prefers_the_better_one() {
     // 左右各差一格横路，只有一张，应该接通货那边。
     let b = board([E, E, E, E, E, E, "..5.p.1..", P, P]);
-    let p = &solve(&b, &AUTO, &[FLAT], Goal::Money, 0, 20)[0];
+    let p = &solve(&b, &AUTO, &[FLAT], Goal::Money, 0, 1000)[0];
     let reach = analyse(&p.board, &p.floor).reach;
     assert!(reach[60] && !reach[56]);
 }
@@ -187,12 +187,12 @@ fn builds_towards_reward_rooms_and_prefers_the_better_one() {
 fn royal_access_is_not_burned_before_the_queen_is_reachable() {
     // 谒见厅只差一格，女王还差两格：先往女王那边修。
     let b = board([E, E, "....p.K..", P, P, P, P, P, P]);
-    let p = &solve(&b, &AUTO, &[FLAT, STRAIGHT], Goal::Atziri, 0, 20)[0];
+    let p = &solve(&b, &AUTO, &[FLAT, STRAIGHT], Goal::Atziri, 0, 1000)[0];
     assert!(!analyse(&p.board, &p.floor).reach[24]);
     assert_eq!(p.board[13], STRAIGHT);
     // 三张都有时一次接通两边。
     let hand = [FLAT, STRAIGHT, STRAIGHT];
-    let p = &solve(&b, &AUTO, &hand, Goal::Atziri, 0, 20)[0];
+    let p = &solve(&b, &AUTO, &hand, Goal::Atziri, 0, 1000)[0];
     let kinds = analyse(&p.board, &p.floor).kinds;
     let near = gaps(&kinds, FOYER);
     assert_eq!((near[24], near[ATZIRI]), (0, 0));
@@ -201,12 +201,12 @@ fn royal_access_is_not_burned_before_the_queen_is_reachable() {
 #[test]
 fn blocked_cells_are_never_used() {
     let mut b = sample();
-    let first = solve(&b, &AUTO, &[CORRUPT], Goal::Money, 0, 20);
+    let first = solve(&b, &AUTO, &[CORRUPT], Goal::Money, 0, 1000);
     let Step::Place { cell, .. } = first[0].steps[0] else {
         panic!()
     };
     b[cell] = BLOCKED;
-    for p in solve(&b, &AUTO, &[CORRUPT], Goal::Money, 0, 20) {
+    for p in solve(&b, &AUTO, &[CORRUPT], Goal::Money, 0, 1000) {
         assert_eq!(p.board[cell], BLOCKED);
     }
 }
@@ -215,7 +215,7 @@ fn blocked_cells_are_never_used() {
 fn every_step_is_legal_in_order() {
     let hand = [CORRUPT, THAUM, ALCHEMY, GOLEM, GENERATOR, FLAT];
     for goal in Goal::ALL {
-        for p in solve(&sample(), &AUTO, &hand, goal, 1, 20) {
+        for p in solve(&sample(), &AUTO, &hand, goal, 1, 1000) {
             let mut b = sample();
             for s in &p.steps {
                 if let Step::Place { card, cell } = *s {
@@ -261,7 +261,7 @@ fn matches_brute_force_on_small_hands() {
         let goal = Goal::ALL[roll(4) as usize];
         let mut best = f64::MIN;
         brute(&mut sample(), &hand, 0, goal, &mut best);
-        let got = solve(&sample(), &AUTO, &hand, goal, 0, 40)[0].score;
+        let got = solve(&sample(), &AUTO, &hand, goal, 0, 1000)[0].score;
         assert!(
             (best - got).abs() < 1e-6,
             "{goal:?} {hand:?}: 最优 {best}，搜到 {got}"
@@ -272,7 +272,7 @@ fn matches_brute_force_on_small_hands() {
 #[test]
 fn upgrade_medallions_are_spent_but_never_stacked() {
     let ups = |b: &Board, floor: &Board, n: u8| {
-        let p = solve(b, floor, &[], Goal::Money, n, 20).remove(0);
+        let p = solve(b, floor, &[], Goal::Money, n, 1000).remove(0);
         p.steps.len()
     };
     let one = board([E, E, E, E, E, E, "....pr...", P, P]);
@@ -304,7 +304,7 @@ fn a_smithy_takes_only_one_golem_works() {
     let mut hand = vec![GOLEM, SMITHY, GARRISON, path(15), VAULT, ARMOURY];
     hand.extend([ALCHEMY, VAULT, SPYMASTER, ARMOURY, SYNTH]);
     for goal in Goal::ALL {
-        for p in solve(&b, &AUTO, &hand, goal, 0, 3) {
+        for p in solve(&b, &AUTO, &hand, goal, 0, 300) {
             for i in (0..N).filter(|&i| p.board[i] == SMITHY) {
                 let n = neighbours(i).filter(|&j| p.board[j] == GOLEM).count();
                 assert!(n <= 1);
@@ -318,4 +318,26 @@ fn rooms_already_over_the_limit_do_not_block_others() {
     // 铁匠已经夹在两间工坊中间，旁边照样能放仓库。
     let b = board([E, E, E, E, E, E, "...wsw...", P, P]);
     assert!(legal(&b, ARMOURY).contains(&49));
+}
+
+/// 玩家报告：同样的棋盘和手牌，每次算出来都不一样。
+#[test]
+fn same_input_gives_the_same_plans() {
+    let mut b = [EMPTY; N];
+    for i in [40, 49, 58, 67, 76] {
+        b[i] = path(15);
+    }
+    let hand = [GARRISON, path(5), SMITHY, CORRUPT, ALCHEMY];
+    for goal in Goal::ALL {
+        let run = || {
+            solve(&b, &[0; N], &hand, goal, 1, 100)
+                .into_iter()
+                .map(|p| (p.board, p.floor, p.steps))
+                .collect::<Vec<_>>()
+        };
+        let first = run();
+        for _ in 0..5 {
+            assert!(run() == first);
+        }
+    }
 }

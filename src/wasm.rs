@@ -15,18 +15,18 @@ use crate::spots::spots;
 use std::cell::RefCell;
 
 const SIZE: usize = 2048;
-const MAX_HAND: usize = 15;
+/// 12 张手牌加 6 个指定房间的纹章。
+const MAX_HAND: usize = 18;
 const NONE: u8 = 255;
 
-/// 分组数随牌数翻倍，牌多时每组少留一些，免得算太久。
-fn beam(cards: usize) -> usize {
+/// 每层留多少局面。最难的 12 张在主力电脑上要几秒，再多分数也几乎不涨。
+fn keep(cards: usize) -> usize {
     match cards {
-        0..=6 => 40,
-        7 => 24,
-        8 => 14,
-        9 => 9,
-        10 => 6,
-        _ => 3,
+        0..=8 => 1000,
+        9 => 1200,
+        10 => 1600,
+        11..=12 => 2800,
+        _ => 800,
     }
 }
 
@@ -108,7 +108,7 @@ pub extern "C" fn solve_board() {
         &i.hand,
         i.goal,
         i.upgrades,
-        beam(i.hand.len()),
+        keep(i.hand.len()),
     );
     let mut out = vec![plans.len() as u8];
     for p in &plans {

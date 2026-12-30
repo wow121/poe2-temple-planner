@@ -1,6 +1,6 @@
 //! 按目标打分，用束搜索找出手牌的摆法。
 use crate::rules::*;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Goal {
@@ -213,18 +213,21 @@ pub struct Plan {
     pub score: f64,
 }
 
+/// 一组最多留几个局面。
+const GROUP: usize = 40;
+
 /// 返回最多三套互不雷同的方案，最好的在前。
 ///
 /// 纹章最多带 6 个，满了捡不起新掉的，所以升级纹章能用就用。
-/// 每层按“剩余手牌”分组，各留 `width` 个局面：先放通路的局面当下分低，
-/// 分组后不会被先放房间的挤掉。
+/// 每层最多留 `keep` 个局面，时间跟着它走，和电脑快慢无关，所以结果每次一样。
+/// 名额按“剩余手牌”分组轮流给：先放通路的局面当下分低，分组后不会被先放房间的挤掉。
 pub fn solve(
     b: &Board,
     floor: &Board,
     hand: &[u8],
     goal: Goal,
     upgrades: u8,
-    width: usize,
+    keep: usize,
 ) -> Vec<Plan> {
     let mut left: Vec<u8> = hand.iter().copied().filter(|&c| is_card(c)).collect();
     left.sort_unstable();
@@ -239,7 +242,8 @@ pub fn solve(
     let mut layer = vec![start.clone()];
     let mut all = vec![start];
     for d in 1..=depth {
-        let mut groups: HashMap<Vec<u8>, Vec<Plan>> = HashMap::new();
+        // 要按固定顺序遍历：同分的局面先到先留，用 HashMap 每次算出来会不一样。
+        let mut groups: BTreeMap<Vec<u8>, Vec<Plan>> = BTreeMap::new();
         let mut seen: HashSet<Board> = HashSet::new();
         for p in &layer {
             let kinds = analyse(&p.board, &p.floor).kinds;
@@ -262,7 +266,7 @@ pub fn solve(
                     let s = score(&board, &p.floor, goal) + PLACED_BONUS * d as f64;
                     let g = groups.entry(rest.clone()).or_default();
                     let at = g.partition_point(|q| q.score >= s);
-                    if at >= width {
+                    if at >= GROUP {
                         continue;
                     }
                     let mut steps = p.steps.clone();
@@ -277,11 +281,18 @@ pub fn solve(
                             score: s,
                         },
                     );
-                    g.truncate(width);
+                    g.truncate(GROUP);
                 }
             }
         }
-        layer = groups.into_values().flatten().collect();
+        // 先收每组第一名，再收第二名，直到名额用完；同名次的分高优先。
+        let mut ranked: Vec<(usize, Plan)> = groups
+            .into_values()
+            .flat_map(|g| g.into_iter().enumerate())
+            .collect();
+        ranked.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.score.total_cmp(&a.1.score)));
+        ranked.truncate(keep);
+        layer = ranked.into_iter().map(|x| x.1).collect();
         if layer.is_empty() {
             break;
         }
@@ -312,7 +323,7 @@ pub fn solve(
     picked
 }
 
-/// 同分时按棋盘排，保证每次结果一致（HashMap 的遍历顺序不固定）。
+/// 同分时按棋盘排，保证每次结果一致。
 fn sort_plans(v: &mut [Plan]) {
     v.sort_by(|a, b| {
         b.score
